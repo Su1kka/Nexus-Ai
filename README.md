@@ -106,3 +106,16 @@ Configure these variables in the **server environment only** (never in browser c
 The workflow is: generate proposal → inspect diff → approve proposal in NEXUS → explicitly choose **Create branch**. NEXUS re-reads the base branch and verifies each proposed file still matches its original content before creating a commit and a branch named `nexus/approved-...`. If the source changed, the proposal is rejected as stale and no branch is created. GitHub Actions can then run the repository checks on the new branch.
 
 GitHub publishing remains unavailable until server-side configuration is present. Do not paste tokens into chat, the UI, or repository files. The API is intended for local use on `127.0.0.1`; do not expose it publicly without authentication.
+
+
+## Tester: local checks and repair handoff
+
+Open **Тестирование** in the NEXUS UI and run the fixed check sequence:
+
+1. Node syntax checks for the server and build configuration.
+2. API and module tests via Node's test runner.
+3. Production frontend build via Vite.
+
+The server executes only fixed argument arrays with `shell: false`; models cannot supply shell commands. Each process has a timeout and captured output is truncated before storage. Failed reports can be sent to Developer through a selected provider. Developer receives the report plus a bounded read-only repository snapshot and may create a normal file proposal for review. No files are changed by the Tester or Developer handoff itself.
+
+GitHub Actions also runs on `nexus/**` proposal branches, so a published proposal receives the same CI workflow as the development branch.
