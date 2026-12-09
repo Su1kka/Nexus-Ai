@@ -485,6 +485,7 @@ test('model catalog exposes local and free-tier coding options with provider lab
   assert.ok(models.some(model => model.provider === 'ollama' && model.id === 'qwen2.5-coder:7b' && model.free));
   assert.ok(models.some(model => model.provider === 'groq' && model.free));
   assert.ok(models.some(model => model.provider === 'openrouter' && model.free));
+  for (const provider of ['cerebras', 'mistral', 'together', 'sambanova']) assert.ok(models.some(model => model.provider === provider));
   assert.ok(models.every(model => typeof model.coding === 'string' && typeof model.label === 'string'));
 });
 
@@ -495,6 +496,11 @@ test('provider status distinguishes keyless local Ollama from hosted providers',
   assert.equal(status.groq.requiresKey, true);
   assert.equal(status.groq.configured, false);
   assert.equal(status.openrouter.configured, false);
+  for (const provider of ['cerebras', 'mistral', 'together', 'sambanova']) {
+    assert.equal(status[provider].requiresKey, true);
+    assert.equal(status[provider].configured, false);
+    assert.equal(status[provider].enabled, false);
+  }
 });
 
 test('Groq adapter uses OpenAI-compatible chat completions and selected coding model', async () => {
@@ -511,6 +517,30 @@ test('Groq adapter uses OpenAI-compatible chat completions and selected coding m
   assert.equal(request.body.model, 'openai/gpt-oss-120b');
   assert.equal(request.body.messages[0].role, 'system');
   assert.equal(result.text, 'test output');
+});
+
+
+test('new cloud adapters use their provider-specific OpenAI-compatible endpoints', async () => {
+  const providers = [
+    ['cerebras', 'gpt-oss-120b', 'CEREBRAS_API_KEY', 'https://api.cerebras.ai/v1/chat/completions'],
+    ['mistral', 'mistral-small-latest', 'MISTRAL_API_KEY', 'https://api.mistral.ai/v1/chat/completions'],
+    ['together', 'openai/gpt-oss-120b', 'TOGETHER_API_KEY', 'https://api.together.ai/v1/chat/completions'],
+    ['sambanova', 'GLM-5.3', 'SAMBANOVA_API_KEY', 'https://api.sambanova.ai/v1/chat/completions']
+  ];
+  for (const [provider, model, keyName, endpoint] of providers) {
+    let request;
+    const result = await generateWithProvider({
+      provider, model, system: 'You are a coding agent.',
+      messages: [{ role: 'user', content: 'Review this small change.' }]
+    }, { NEXUS_ENABLE_PROVIDER_CALLS: 'true', [keyName]: 'test-only-key' }, async (url, options) => {
+      request = { url, options, body: JSON.parse(options.body) };
+      return { ok: true, json: async () => ({ choices: [{ message: { content: provider + ' response' } }], usage: { total_tokens: 5 } }) };
+    });
+    assert.equal(request.url, endpoint);
+    assert.equal(request.body.model, model);
+    assert.equal(request.body.messages[0].role, 'system');
+    assert.equal(result.text, provider + ' response');
+  }
 });
 
 test('Ollama adapter uses local chat endpoint without an API key', async () => {
