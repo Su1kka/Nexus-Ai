@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { validateAgentResult } from '../server/agent-contracts.mjs';
 
 let child;
 let baseUrl;
@@ -305,4 +306,16 @@ test('live orchestration requires a real selectable provider and remains disable
   const data = await disabled.json();
   assert.match(data.error, /disabled/);
   assert.equal(data.run.status, 'failed');
+});
+
+test('Developer contract accepts safe complete file proposals and rejects unsafe paths', () => {
+  const base = {
+    changeSummary: 'Add a new helper.',
+    files: ['server/helper.mjs'],
+    implementationNotes: ['Create a standalone helper.']
+  };
+  assert.equal(validateAgentResult('Developer', { ...base, fileChanges: [{ path: 'server/helper.mjs', content: 'export const ok = true;\\n' }] }).valid, true);
+  assert.equal(validateAgentResult('Developer', { ...base, fileChanges: [{ path: '../.env', content: 'secret' }] }).valid, false);
+  assert.equal(validateAgentResult('Developer', { ...base, fileChanges: [{ path: 'server/a.mjs', content: 'a' }, { path: 'server/a.mjs', content: 'b' }] }).valid, false);
+  assert.equal(validateAgentResult('Developer', { ...base, fileChanges: Array.from({ length: 6 }, (_, i) => ({ path: 'server/f' + i + '.mjs', content: '' })) }).valid, false);
 });
