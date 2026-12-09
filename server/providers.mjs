@@ -49,11 +49,11 @@ function normalizeMessages(messages, maxPromptChars) {
   });
 }
 
-async function requestJson(url, options, timeoutMs) {
+async function requestJson(url, options, timeoutMs, fetchImpl = fetch) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, { ...options, signal: controller.signal });
+    const response = await fetchImpl(url, { ...options, signal: controller.signal });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(`Provider request failed with HTTP ${response.status}.`);
@@ -78,7 +78,7 @@ async function requestJson(url, options, timeoutMs) {
   }
 }
 
-export async function generateWithProvider({ provider, model, system, messages, settings = {} }, env = process.env) {
+export async function generateWithProvider({ provider, model, system, messages, settings = {} }, env = process.env, fetchImpl = fetch) {
   const { normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
   const limits = normalizeRuntimeSettings(settings);
   const config = PROVIDERS[provider];
@@ -120,7 +120,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
         max_tokens: limits.maxOutputTokens,
         stream: false
       })
-    }, limits.requestTimeoutMs);
+    }, limits.requestTimeoutMs, fetchImpl);
     return {
       provider, model: selectedModel,
       text: payload.choices?.[0]?.message?.content || '',
