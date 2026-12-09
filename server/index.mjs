@@ -628,7 +628,7 @@ const server = createServer(async (req, res) => {
 
 
     if (method === 'GET' && !url.pathname.startsWith('/api/')) {
-      const requested = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\\/+/, '');
+      const requested = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
       const distRoot = resolve(ROOT, 'dist');
       const candidate = resolve(distRoot, requested);
       if (candidate.startsWith(distRoot + sep)) {
