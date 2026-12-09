@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "dev:ui": "vite --host 0.0.0.0",
     "dev:server": "node server/index.mjs",
-    "start": "node server/index.mjs"
+    "start": "node server/index.mjs",
+    "test": "node --test"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
