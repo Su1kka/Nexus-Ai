@@ -182,7 +182,7 @@ const server = createServer(async (req, res) => {
       const brain = cleanText(body.brain, 40) || 'Ручной режим';
       if (!objective) return send(res, 400, { error: 'Objective is required.' });
       const { createRun } = await import('./orchestrator.mjs');
-      const run = createRun(objective, brain);
+      const run = createRun(objective, brain, state.projectContext || []);
       state.orchestratorRuns = [run, ...(state.orchestratorRuns || [])].slice(0, 50);
       for (const step of run.steps) {
         state.tasks.unshift({
