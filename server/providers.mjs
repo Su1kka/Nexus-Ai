@@ -82,7 +82,6 @@ async function requestJson(url, options, timeoutMs) {
 export async function generateWithProvider({ provider, model, system, messages, settings = {} }, env = process.env) {
   const { normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
   const limits = normalizeRuntimeSettings(settings);
-  enforceRateLimit(provider, limits.requestsPerMinute);
   const config = PROVIDERS[provider];
   if (!config) {
     const error = new Error('Unsupported provider.');
@@ -101,6 +100,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
     throw error;
   }
 
+  enforceRateLimit(provider, limits.requestsPerMinute);
   const cleanMessages = normalizeMessages(messages, limits.maxPromptChars);
   const systemText = typeof system === 'string' ? system.trim().slice(0, 4000) : '';
   const selectedModel = typeof model === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(model)
