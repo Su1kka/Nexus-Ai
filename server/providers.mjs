@@ -139,7 +139,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
         stream: false,
         options: { num_predict: limits.maxOutputTokens }
       })
-    }, limits.requestTimeoutMs);
+    }, limits.requestTimeoutMs, fetchImpl);
     return { provider, model: selectedModel, text: payload.message?.content || '', usage: { prompt_tokens: payload.prompt_eval_count, completion_tokens: payload.eval_count } };
   }
 
@@ -154,7 +154,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
         max_output_tokens: limits.maxOutputTokens,
         store: false
       })
-    }, limits.requestTimeoutMs);
+    }, limits.requestTimeoutMs, fetchImpl);
     const text = (payload.output || []).flatMap(item => item.content || [])
       .filter(item => item.type === 'output_text').map(item => item.text).join('\n');
     return { provider, model: selectedModel, text, usage: payload.usage || null };
@@ -170,7 +170,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
         messages: cleanMessages,
         max_tokens: limits.maxOutputTokens
       })
-    }, limits.requestTimeoutMs);
+    }, limits.requestTimeoutMs, fetchImpl);
     return {
       provider, model: selectedModel,
       text: (payload.content || []).filter(item => item.type === 'text').map(item => item.text).join('\n'),
@@ -191,7 +191,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
       contents,
       generationConfig: { maxOutputTokens: limits.maxOutputTokens }
     })
-  }, limits.requestTimeoutMs);
+  }, limits.requestTimeoutMs, fetchImpl);
   return {
     provider, model: selectedModel,
     text: (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('\n'),
