@@ -142,11 +142,12 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { settings: state.runtimeSettings });
     }
 
-    if (method === 'GET' && url.pathname === '/api/workspace/proposals') {
     if (method === 'GET' && url.pathname === '/api/workspace/snapshot') {
       const snapshot = await readWorkspaceSnapshot(ROOT);
       return send(res, 200, snapshot);
     }
+
+    if (method === 'GET' && url.pathname === '/api/workspace/proposals') {
       return send(res, 200, { proposals: state.workspaceProposals || [] });
     }
 
