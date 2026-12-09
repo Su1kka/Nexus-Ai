@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { dirname, resolve, relative, sep, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -92,6 +92,21 @@ function cleanText(value, max = 2000) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+async function readFullProposalOriginal(path) {
+  if (!isSafeWorkspacePath(path)) throw new Error('Unsafe proposal path.');
+  try {
+    const realRoot = await realpath(ROOT);
+    const realFile = await realpath(resolve(ROOT, path));
+    const fromRoot = relative(realRoot, realFile);
+    if (!fromRoot || fromRoot === '..' || fromRoot.startsWith('..' + sep) || isAbsolute(fromRoot)) {
+      throw new Error('Proposal path resolves outside the repository.');
+    }
+    return await readFile(realFile, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
 function addActivity(title, detail) {
   state.activity.unshift({ id: randomUUID(), title, detail, createdAt: new Date().toISOString() });
   state.activity = state.activity.slice(0, 100);
@@ -160,7 +175,7 @@ const server = createServer(async (req, res) => {
         if (!Array.isArray(structured.fileChanges) || !structured.fileChanges.length) return send(res, 200, { analysis: structured, proposal: null, message: 'Developer проанализировал ошибки, но не сформировал безопасное предложение файлов.' });
         const fileValidation = validateFileChanges(structured.fileChanges);
         if (!fileValidation.valid) return send(res, 422, { error: 'Developer предложил небезопасные файлы: ' + fileValidation.missing.join('; ') });
-        const normalizedFiles = structured.fileChanges.map(file => { const path = file.path.trim(); const original = snapshot.files.find(item => item.path === path); return { path, oldContent: original?.content ?? null, content: file.content, diff: createUnifiedDiff(path, original?.content ?? '', file.content), characters: file.content.length }; });
+        const normalizedFiles = await Promise.all(structured.fileChanges.map(async file => { const path = file.path.trim(); const original = await readFullProposalOriginal(path); return { path, oldContent: original, content: file.content, diff: createUnifiedDiff(path, original ?? '', file.content), characters: file.content.length }; }));
         const proposal = { id: randomUUID(), title: 'Исправления Tester: ' + testRun.id.slice(0, 8), summary: String(structured.changeSummary || 'Исправления по отчёту Tester.').slice(0, 2000), agent: 'Developer', status: 'pending_approval', files: normalizedFiles, testRunId: testRun.id, createdAt: new Date().toISOString() };
         const approval = { id: randomUUID(), title: 'Проверить исправления после тестирования', detail: proposal.summary + '\\nФайлы: ' + normalizedFiles.map(file => file.path).join(', '), agent: 'Developer', type: 'Исправления по отчёту Tester', proposalId: proposal.id, createdAt: new Date().toISOString() };
         state.workspaceProposals = [proposal, ...(state.workspaceProposals || [])].slice(0, 30);
@@ -386,7 +401,7 @@ const server = createServer(async (req, res) => {
           if (agent === 'Developer' && Array.isArray(structured.fileChanges) && structured.fileChanges.length) {
             const fileValidation = validateFileChanges(structured.fileChanges);
             if (!fileValidation.valid) throw new Error('Developer предложил небезопасные файлы: ' + fileValidation.missing.join('; '));
-            const normalizedFiles = structured.fileChanges.map(file => { const path = file.path.trim(); const original = workspaceSnapshot.files.find(item => item.path === path); return { path, oldContent: original?.content ?? null, content: file.content, diff: createUnifiedDiff(path, original?.content ?? '', file.content), characters: file.content.length }; });
+            const normalizedFiles = await Promise.all(structured.fileChanges.map(async file => { const path = file.path.trim(); const original = await readFullProposalOriginal(path); return { path, oldContent: original, content: file.content, diff: createUnifiedDiff(path, original ?? '', file.content), characters: file.content.length }; }));
             const proposal = {
               id: randomUUID(), title: 'Изменения от Developer: ' + objective.slice(0, 100),
               summary: String(structured.changeSummary || 'Предложены новые файлы.').slice(0, 2000),
