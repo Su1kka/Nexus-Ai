@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { validateAgentResult } from '../server/agent-contracts.mjs';
 import { readWorkspaceSnapshot, createUnifiedDiff, isSafeWorkspacePath } from '../server/workspace.mjs';
 import { applyApprovedProposal } from '../server/github-apply.mjs';
+import { createTestPlan } from '../server/test-runner.mjs';
 
 let child;
 let baseUrl;
@@ -446,4 +447,15 @@ test('workspace proposal cannot be applied before approval and reports missing G
   assert.equal(afterApproval.status, 503);
   const result = await afterApproval.json();
   assert.match(result.error, /NEXUS_GITHUB_TOKEN/);
+});
+
+
+test('Tester exposes only a fixed, shell-free project check plan', () => {
+  const plan = createTestPlan();
+  assert.ok(plan.some(step => step.args[0] === '--check'));
+  assert.ok(plan.some(step => step.args[0] === '--test'));
+  assert.ok(plan.some(step => step.args[0] === 'node_modules/vite/bin/vite.js'));
+  assert.equal(plan.every(step => Array.isArray(step.args) && step.args.every(arg => typeof arg === 'string')), true);
+  assert.equal(plan.some(step => step.args.includes('sh') || step.args.includes('bash') || step.args.includes('-c')), false);
+  assert.equal(plan.length, 10);
 });
