@@ -15,6 +15,14 @@ services:
         generateValue: true
       - key: NEXUS_ENABLE_PROVIDER_CALLS
         value: "false"
+      - key: NEXUS_GITHUB_TOKEN
+        sync: false
+      - key: NEXUS_GITHUB_REPOSITORY
+        value: Su1kka/Nexus-Ai
+      - key: NEXUS_BRIDGE_BRANCH
+        value: nexus-bridge-inbox
+      - key: NEXUS_BRIDGE_BASE_BRANCH
+        value: nexus-initial-build
       - key: DEEPSEEK_API_KEY
         sync: false
       - key: DASHSCOPE_API_KEY
