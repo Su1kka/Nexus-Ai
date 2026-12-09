@@ -52,7 +52,9 @@ test('health endpoint reports API readiness without exposing secrets', async () 
   const data = await response.json();
   assert.equal(response.status, 200);
   assert.equal(data.ok, true);
-  assert.equal(typeof data.providers.openai, 'boolean');
+  assert.equal(typeof data.providers.openai.configured, 'boolean');
+  assert.equal(data.providers.openai.enabled, false);
+  assert.equal(data.providerCallsEnabled, false);
   assert.equal(JSON.stringify(data).includes('sk-'), false);
 });
 
@@ -180,4 +182,25 @@ test('agent result must satisfy its role contract and wait for human approval', 
   const result = await decision.json();
   const updatedRun = result.state.orchestratorRuns.find(item => item.id === run.id);
   assert.equal(updatedRun.steps[0].status, 'approved');
+});
+
+
+test('agent execution is safely disabled until explicitly enabled on the server', async () => {
+  const response = await fetch(baseUrl + '/api/agents/execute', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ provider: 'openai', role: 'Architect', prompt: 'Plan a small feature.' })
+  });
+  assert.equal(response.status, 503);
+  const data = await response.json();
+  assert.match(data.error, /disabled/);
+});
+
+test('agent execution rejects unknown agent roles', async () => {
+  const response = await fetch(baseUrl + '/api/agents/execute', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ provider: 'openai', role: 'Root', prompt: 'Run something.' })
+  });
+  assert.equal(response.status, 400);
 });
