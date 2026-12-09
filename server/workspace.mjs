@@ -97,3 +97,18 @@ export function createUnifiedDiff(path, oldContent, newContent) {
     ...changes
   ].join('\n');
 }
+
+export function isSafeWorkspacePath(value) {
+  const path = typeof value === 'string' ? value.trim() : '';
+  if (!path || path.length > 240 || path.startsWith('/') || path.includes('\\\\') || path.includes('\u0000')) return false;
+  const segments = path.split('/');
+  if (segments.some(segment => !segment || segment === '.' || segment === '..')) return false;
+  const blockedDirs = new Set(['.git', 'node_modules', 'data', 'dist', 'coverage', '.next', '.cache', 'vendor', 'build']);
+  if (segments.some(segment => blockedDirs.has(segment))) return false;
+  if (segments.some(segment => /^\.env(?:\.|$)/i.test(segment) || segment === '.npmrc')) return false;
+  if (segments.some((segment, index) => segment.startsWith('.') && !(index === 0 && segment === '.github') && !(segments.length === 1 && segment === '.gitignore'))) return false;
+  const filename = segments[segments.length - 1].toLowerCase();
+  if (/^(?:id_rsa|id_ed25519|secrets?(?:\..*)?|credentials?(?:\..*)?)$/.test(filename)) return false;
+  if (/\.(?:pem|key|p12|pfx|keystore|secret)$/i.test(filename)) return false;
+  return segments.every(segment => /^[A-Za-z0-9._-]+$/.test(segment));
+}
