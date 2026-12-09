@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - nexus-initial-build
+      - 'nexus/**'
   pull_request:
     branches:
       - main
