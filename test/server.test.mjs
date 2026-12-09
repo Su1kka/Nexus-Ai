@@ -27,7 +27,7 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, ['server/index.mjs'], {
     cwd: process.cwd(),
-    env: { ...process.env, NEXUS_HOST: '127.0.0.1', NEXUS_PORT: String(port), NEXUS_DATA_DIR: dataDir },
+    env: { ...process.env, NEXUS_HOST: '127.0.0.1', NEXUS_PORT: String(port), NEXUS_DATA_DIR: dataDir, NEXUS_ENABLE_PROVIDER_CALLS: 'false' },
     stdio: 'ignore'
   });
 
@@ -244,4 +244,22 @@ test('runtime model limits can be read, updated, clamped, and persisted', async 
     maxPromptChars: 1000,
     requestsPerMinute: 60
   });
+});
+
+
+test('live orchestration requires a real selectable provider and remains disabled by default', async () => {
+  const manual = await fetch(baseUrl + '/api/orchestrator/live-run', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ objective: 'Test agents', brain: 'Ручной режим' })
+  });
+  assert.equal(manual.status, 400);
+
+  const disabled = await fetch(baseUrl + '/api/orchestrator/live-run', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ objective: 'Test agents', brain: 'ChatGPT' })
+  });
+  assert.equal(disabled.status, 503);
+  const data = await disabled.json();
+  assert.match(data.error, /disabled/);
+  assert.equal(data.run.status, 'failed');
 });
