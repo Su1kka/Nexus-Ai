@@ -197,6 +197,56 @@ const server = createServer(async (req, res) => {
     }
 
 
+    if (method === 'POST' && url.pathname === '/api/orchestrator/live-run') {
+      const body = await readBody(req);
+      const objective = cleanText(body.objective, 2000);
+      const brain = cleanText(body.brain, 40);
+      const provider = ({ ChatGPT: 'openai', Claude: 'anthropic', Gemini: 'gemini' })[brain];
+      if (!objective) return send(res, 400, { error: 'Objective is required.' });
+      if (!provider) return send(res, 400, { error: 'Выбери ChatGPT, Claude или Gemini для реального запуска.' });
+      const { createPlan } = await import('./orchestrator.mjs');
+      const { validateAgentResult, AGENT_CONTRACTS } = await import('./agent-contracts.mjs');
+      const plan = createPlan(objective, brain);
+      const run = { id: plan.id, objective, brain, provider, mode: 'live-provider', status: 'in_progress', createdAt: new Date().toISOString(), contextSnapshot: (state.projectContext || []).map(item => ({ content: item.content, source: item.source, createdAt: item.createdAt })), steps: [] };
+      const previous = [];
+      const instructions = {
+        Architect: 'Составь архитектурный план. Верни только JSON с полями assumptions (array), plan (array), risks (array), acceptanceCriteria (array).',
+        Developer: 'На основе утверждённой пока только как предложение архитектуры составь конкретное предложение реализации. НЕ утверждай, что изменял файлы. Верни только JSON с полями changeSummary (string), files (array объектов или строк с предполагаемыми файлами), implementationNotes (array).',
+        Reviewer: 'Независимо проверь предложенный план и реализацию. Верни только JSON с полями findings (array), blockingIssues (array), recommendation (string).',
+        Tester: 'Составь план проверок. Ты не запускал тесты и не имеешь доступа к репозиторию. Явно укажи это в result. Верни только JSON с полями testPlan (array), checks (array), result (string).'
+      };
+      try {
+        for (const step of plan.steps) {
+          const agent = step.agent;
+          const prior = previous.map(item => agent + ' context: ' + JSON.stringify(item)).join('\n\n');
+          const prompt = 'Цель проекта: ' + objective + '\n\nОбщий контекст руководителя: ' + JSON.stringify(run.contextSnapshot) + '\n\nПредыдущие результаты команды:\n' + (prior || 'Пока нет.') + '\n\n' + instructions[agent] + '\n\nОбязательные поля: ' + AGENT_CONTRACTS[agent].required.join(', ') + '. Не добавляй markdown fences.';
+          const generated = await generateWithProvider({ provider, system: 'Ты агент ' + agent + ' в NEXUS. Не выдумывай доступ к файлам, запуск команд или выполненные действия. Отвечай валидным JSON.', messages: [{ role: 'user', content: prompt }], settings: state.runtimeSettings || DEFAULT_RUNTIME_SETTINGS });
+          let structured;
+          try { structured = JSON.parse(generated.text.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '')); }
+          catch { throw new Error(agent + ' вернул невалидный JSON. Повтори запуск после корректировки промпта.'); }
+          const validation = validateAgentResult(agent, structured);
+          if (!validation.valid) throw new Error(agent + ' не заполнил обязательные поля: ' + validation.missing.join(', '));
+          const summary = typeof structured.changeSummary === 'string' ? structured.changeSummary : typeof structured.recommendation === 'string' ? structured.recommendation : typeof structured.result === 'string' ? structured.result : JSON.stringify(structured).slice(0, 1500);
+          const approval = { id: randomUUID(), title: 'Проверить результат ' + agent, detail: summary.slice(0, 2000), agent, type: 'Результат реального AI-агента', runId: run.id, stepId: step.id, createdAt: new Date().toISOString() };
+          state.approvals.unshift(approval);
+          run.steps.push({ ...step, status: 'waiting_approval', result: { summary, structured }, approvalId: approval.id, usage: generated.usage || null });
+          previous.push({ agent, result: structured });
+        }
+        run.status = 'waiting_approval';
+        state.orchestratorRuns = [run, ...(state.orchestratorRuns || [])].slice(0, 50);
+        addActivity('Команда агентов завершила реальный прогон', objective.slice(0, 120));
+        await persist();
+        return send(res, 201, { run, state, mode: 'live-provider' });
+      } catch (error) {
+        run.status = 'failed';
+        run.error = error.message;
+        run.failedAt = new Date().toISOString();
+        state.orchestratorRuns = [run, ...(state.orchestratorRuns || [])].slice(0, 50);
+        addActivity('Реальный прогон агентов остановлен', error.message.slice(0, 160));
+        await persist();
+        return send(res, error.status || 502, { error: error.message || 'Agent run failed.', run });
+      }
+    }
     if (method === 'POST' && url.pathname === '/api/orchestrator/plan') {
       const body = await readBody(req);
       const objective = cleanText(body.objective, 2000);
