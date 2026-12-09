@@ -113,7 +113,7 @@ function App() {
     setBrain(nextBrain);
     const nextProvider = providerForBrain[nextBrain];
     const nextModel = modelCatalog.find(item => item.provider === nextProvider);
-    if (nextModel) setSelectedModel(nextModel.id);
+    setSelectedModel(nextModel?.id || ({ openai: 'gpt-4.1-mini', anthropic: 'claude-3-5-haiku-latest', gemini: 'gemini-2.0-flash', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', ollama: 'qwen3.5:9b' })[nextProvider] || selectedModel);
   }
 
   const visibleModels = modelCatalog.filter(item => item.provider === providerForBrain[brain]);
