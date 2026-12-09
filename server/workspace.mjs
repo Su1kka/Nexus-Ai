@@ -100,7 +100,7 @@ export function createUnifiedDiff(path, oldContent, newContent) {
 
 export function isSafeWorkspacePath(value) {
   const path = typeof value === 'string' ? value.trim() : '';
-  if (!path || path.length > 240 || path.startsWith('/') || path.includes('\\\\') || path.includes('\u0000')) return false;
+  if (!path || path.length > 240 || path.startsWith('/') || path.includes('\\\\') || path.includes('\\u0000')) return false;
   const segments = path.split('/');
   if (segments.some(segment => !segment || segment === '.' || segment === '..')) return false;
   const blockedDirs = new Set(['.git', 'node_modules', 'data', 'dist', 'coverage', '.next', '.cache', 'vendor', 'build']);
