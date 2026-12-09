@@ -133,7 +133,7 @@ function App() {
     if (!nextProvider) return;
     setBrain(nextBrain);
     const nextModel = modelCatalog.find(item => item.provider === nextProvider);
-    setSelectedModel(nextModel?.id || ({ openai: 'gpt-4.1-mini', anthropic: 'claude-3-5-haiku-latest', gemini: 'gemini-2.0-flash', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', cerebras: 'gpt-oss-120b', mistral: 'mistral-small-latest', together: 'openai/gpt-oss-120b', sambanova: 'GLM-5.3', ollama: 'qwen3.5:9b' })[nextProvider] || selectedModel);
+    setSelectedModel(nextModel?.id || ({ openai: 'gpt-4.1-mini', anthropic: 'claude-3-5-haiku-latest', gemini: 'gemini-2.0-flash', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', cerebras: 'gpt-oss-120b', mistral: 'mistral-small-latest', together: 'openai/gpt-oss-120b', sambanova: 'GLM-5.3', deepseek: 'deepseek-flash', qwen: 'qwen-plus', nvidia: 'deepseek-ai/deepseek-v4-flash', ollama: 'qwen3.5:9b' })[nextProvider] || selectedModel);
   }
 
   const selectedProvider = providerForBrain[brain];
