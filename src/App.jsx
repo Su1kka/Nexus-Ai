@@ -23,6 +23,7 @@ const seedTasks = [
 
 function App() {
   const [section, setSection] = useState('overview');
+  const [mobileMore, setMobileMore] = useState(false);
   const [brain, setBrain] = useState('ChatGPT');
   const [selectedModel, setSelectedModel] = useState('gpt-4.1-mini');
   const [modelCatalog, setModelCatalog] = useState([]);
@@ -319,6 +320,11 @@ function App() {
             <div className="panel settings-card"><h3>Подтверждения</h3><p>Ручное подтверждение остаётся обязательным для результатов этапов и важных изменений.</p><div className="setting-row"><span>Human approval gate</span><b className="green-text">Включён</b></div></div>
           </>}
         </div>
+        <nav className="mobile-tabbar" aria-label="Основная навигация">
+          {[{id:'overview',label:'Главная',icon:LayoutDashboard},{id:'team',label:'Команда',icon:Users},{id:'chat',label:'Чат',icon:MessageSquare},{id:'tasks',label:'Задачи',icon:TerminalSquare}].map(item=><button key={item.id} className={section===item.id?'mobile-tab active':'mobile-tab'} onClick={()=>{setSection(item.id);setMobileMore(false)}}><item.icon size={19}/><span>{item.label}</span></button>)}
+          <button className={mobileMore || ['tester','approvals','activity','settings'].includes(section)?'mobile-tab active':'mobile-tab'} onClick={()=>setMobileMore(value=>!value)}><Settings2 size={19}/><span>Ещё</span></button>
+        </nav>
+        {mobileMore&&<><button className="mobile-more-scrim" aria-label="Закрыть меню" onClick={()=>setMobileMore(false)}/><div className="mobile-more-menu">{[{id:'tester',label:'Тестирование',icon:ShieldCheck},{id:'approvals',label:'Подтверждения',icon:Check},{id:'activity',label:'Активность',icon:Activity},{id:'settings',label:'Настройки',icon:Settings2}].map(item=><button key={item.id} onClick={()=>{setSection(item.id);setMobileMore(false)}}><item.icon size={18}/><span>{item.label}</span>{item.id==='approvals'&&approvals.length>0&&<i>{approvals.length}</i>}</button>)}</div></>}
         <footer><span>NEXUS <b>v0.1.0</b></span><span>BUILT FOR HUMAN-LED AI TEAMS</span></footer>
       </main>
     </div>
