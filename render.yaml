@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: nexus-ai
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: node server/index.mjs
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXUS_ACCESS_PASSWORD
+        sync: false
+      - key: NEXUS_SESSION_SECRET
+        generateValue: true
+      - key: NEXUS_ENABLE_PROVIDER_CALLS
+        value: "false"
