@@ -249,6 +249,7 @@ function App() {
       if (data.proposal) {
         setWorkspaceProposals(current => [data.proposal, ...current.filter(item => item.id !== data.proposal.id)]);
         setApprovals(current => [data.approval, ...current]);
+        setTestRuns(current => current.map(item => item.id === run.id ? { ...item, repairProposalId: data.proposal.id } : item));
         setTesterNotice('Developer подготовил diff. Предложение отправлено в очередь подтверждений.');
       } else {
         setTesterNotice(data.message || data.analysis?.changeSummary || 'Developer вернул анализ без файловых изменений.');
