@@ -390,7 +390,7 @@ test('GitHub publisher creates a dedicated branch only after validating original
     NEXUS_GITHUB_REPOSITORY: 'acme/nexus',
     NEXUS_GITHUB_BASE_BRANCH: 'main'
   }, fetchMock);
-  assert.equal(result.branch, 'nexus/approved-proposal123');
+  assert.equal(result.branch, 'nexus/approved-proposal-123');
   assert.equal(result.commitSha, 'new-commit');
   assert.ok(calls.some(call => call.url.endsWith('/git/refs') && call.options.method === 'POST'));
   const treeCall = calls.find(call => call.url.endsWith('/git/trees'));
