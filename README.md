@@ -1,6 +1,6 @@
 # NEXUS AI — Command Center
 
-NEXUS is a human-led workspace for coordinating AI agents. The current milestone is a React/Vite frontend prototype plus a small local Node.js API foundation.
+NEXUS is a human-led workspace for coordinating AI agents. The current milestone is a React/Vite workspace connected to a small local Node.js API.
 
 ## Current status
 
@@ -17,7 +17,7 @@ NEXUS is a human-led workspace for coordinating AI agents. The current milestone
 - Vite development proxy for `/api`
 - Provider readiness indicators based on server-side environment variables
 
-**Important:** the frontend is still a demo and is not yet wired to the API. No external model calls are implemented. Provider environment variables are only detected; they are not used to send prompts. Agent cards are role placeholders. Do not expose the API server to the public internet: it currently has no authentication and binds to `127.0.0.1` by default.
+**Important:** chat messages, tasks, and approval decisions now use the local API and persist in a JSON file. No external model calls are implemented. Provider environment variables are only detected; they are not used to send prompts. Agent cards are role placeholders. Do not expose the API server to the public internet: it currently has no authentication and binds to `127.0.0.1` by default.
 
 ## Run locally
 
