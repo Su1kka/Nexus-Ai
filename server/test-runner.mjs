@@ -4,6 +4,7 @@ const SYNTAX_FILES = [
   'server/index.mjs',
   'server/test-runner.mjs',
   'server/providers.mjs',
+  'server/model-catalog.mjs',
   'server/runtime-settings.mjs',
   'server/agent-contracts.mjs',
   'server/workspace.mjs',
