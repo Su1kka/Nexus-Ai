@@ -9,6 +9,8 @@ import { validateAgentResult } from '../server/agent-contracts.mjs';
 import { readWorkspaceSnapshot, createUnifiedDiff, isSafeWorkspacePath } from '../server/workspace.mjs';
 import { applyApprovedProposal } from '../server/github-apply.mjs';
 import { createTestPlan } from '../server/test-runner.mjs';
+import { getProviderStatus, generateWithProvider } from '../server/providers.mjs';
+import { getModelCatalog } from '../server/model-catalog.mjs';
 
 let child;
 let baseUrl;
@@ -466,4 +468,52 @@ test('Tester exposes only a fixed, shell-free project check plan', () => {
   assert.equal(plan.every(step => Array.isArray(step.args) && step.args.every(arg => typeof arg === 'string')), true);
   assert.equal(plan.some(step => step.args.includes('sh') || step.args.includes('bash') || step.args.includes('-c')), false);
   assert.equal(plan.length, 11);
+});
+
+
+test('model catalog exposes local and free-tier coding options with provider labels', () => {
+  const models = getModelCatalog();
+  assert.ok(models.some(model => model.provider === 'ollama' && model.id === 'qwen2.5-coder:7b' && model.free));
+  assert.ok(models.some(model => model.provider === 'groq' && model.free));
+  assert.ok(models.some(model => model.provider === 'openrouter' && model.free));
+  assert.ok(models.every(model => typeof model.coding === 'string' && typeof model.label === 'string'));
+});
+
+test('provider status distinguishes keyless local Ollama from hosted providers', () => {
+  const status = getProviderStatus({ NEXUS_ENABLE_PROVIDER_CALLS: 'true' });
+  assert.equal(status.ollama.requiresKey, false);
+  assert.equal(status.ollama.enabled, true);
+  assert.equal(status.groq.requiresKey, true);
+  assert.equal(status.groq.configured, false);
+  assert.equal(status.openrouter.configured, false);
+});
+
+test('Groq adapter uses OpenAI-compatible chat completions and selected coding model', async () => {
+  let request;
+  const fakeFetch = async (url, options) => {
+    request = { url, options, body: JSON.parse(options.body) };
+    return { ok: true, json: async () => ({ choices: [{ message: { content: 'test output' } }], usage: { total_tokens: 9 } }) };
+  };
+  const result = await generateWithProvider({
+    provider: 'groq', model: 'openai/gpt-oss-120b', system: 'You are Developer.',
+    messages: [{ role: 'user', content: 'Write a test.' }]
+  }, { NEXUS_ENABLE_PROVIDER_CALLS: 'true', GROQ_API_KEY: 'test-key' }, fakeFetch);
+  assert.equal(request.url, 'https://api.groq.com/openai/v1/chat/completions');
+  assert.equal(request.body.model, 'openai/gpt-oss-120b');
+  assert.equal(request.body.messages[0].role, 'system');
+  assert.equal(result.text, 'test output');
+});
+
+test('Ollama adapter uses local chat endpoint without an API key', async () => {
+  let request;
+  const fakeFetch = async (url, options) => {
+    request = { url, body: JSON.parse(options.body) };
+    return { ok: true, json: async () => ({ message: { content: 'local output' }, eval_count: 12 }) };
+  };
+  const result = await generateWithProvider({
+    provider: 'ollama', model: 'qwen2.5-coder:7b', messages: [{ role: 'user', content: 'Explain this function.' }]
+  }, { NEXUS_ENABLE_PROVIDER_CALLS: 'true' }, fakeFetch);
+  assert.equal(request.url, 'http://127.0.0.1:11434/api/chat');
+  assert.equal(request.body.model, 'qwen2.5-coder:7b');
+  assert.equal(result.text, 'local output');
 });
