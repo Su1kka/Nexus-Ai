@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 
 const SYNTAX_FILES = [
   'server/index.mjs',
+  'server/test-runner.mjs',
   'server/providers.mjs',
   'server/runtime-settings.mjs',
   'server/agent-contracts.mjs',
