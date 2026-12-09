@@ -50,5 +50,6 @@ export function validateAgentResult(agent, result) {
     return value === undefined || value === null || value === '' ||
       (Array.isArray(value) && value.length === 0);
   });
-  const fileValidation = agent === 'Developer' ? validateFileChanges(result?.fileChanges) : { valid: true, missing: [] };\n  return { valid: missing.length === 0 && fileValidation.valid, missing: [...missing, ...fileValidation.missing] };
+  const fileValidation = agent === 'Developer' ? validateFileChanges(result?.fileChanges) : { valid: true, missing: [] };
+  return { valid: missing.length === 0 && fileValidation.valid, missing: [...missing, ...fileValidation.missing] };
 }
