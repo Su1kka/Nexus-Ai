@@ -20,3 +20,16 @@
 .proposal-file{margin-top:10px}
 .proposal-file>b{font:10px 'DM Mono';color:#d5d0ff}
 .proposal-file pre{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#10131b;border:1px solid #2c3040;border-radius:7px;padding:10px;color:#cbd0dc;font:10px/1.55 'DM Mono';margin:7px 0 0}
+
+
+.proposal-publish{margin-top:16px;padding:18px}
+.proposal-publish h3{margin:5px 0 6px;font-size:14px}
+.proposal-publish>div:first-child p{margin:0;color:var(--muted);font-size:10px;line-height:1.6}
+.proposal-publish-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid var(--line)}
+.proposal-publish-row>div{display:grid;gap:5px;min-width:0}
+.proposal-publish-row b{font-size:11px;overflow-wrap:anywhere}
+.proposal-publish-row small{font-size:9px;color:var(--muted)}
+.proposal-publish-row button,.proposal-publish-row a{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;border:1px solid #51447d;background:#29233e;color:#d9d0ff;border-radius:7px;padding:9px 11px;font-size:10px;text-decoration:none;cursor:pointer}
+.proposal-publish-row button:disabled{opacity:.55;cursor:wait}
+.proposal-publish .form-message{font-size:10px;color:#b9d9bd;margin:12px 0}
+@media(max-width:520px){.proposal-publish-row{align-items:flex-start;flex-direction:column}.proposal-publish-row button,.proposal-publish-row a{width:100%}}
