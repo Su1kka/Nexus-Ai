@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, resolve, relative, sep, isAbsolute } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -10,6 +10,42 @@ const DATA_FILE = resolve(DATA_DIR, 'state.json');
 const HOST = process.env.NEXUS_HOST || '127.0.0.1';
 const PORT = Number(process.env.NEXUS_PORT || 8787);
 const MAX_BODY = 64 * 1024;
+const AUTH_PASSWORD = process.env.NEXUS_ACCESS_PASSWORD || '';
+const AUTH_SECRET = process.env.NEXUS_SESSION_SECRET || '';
+const AUTH_ENABLED = Boolean(AUTH_PASSWORD);
+const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+if (process.env.NODE_ENV === 'production' && (!AUTH_PASSWORD || AUTH_PASSWORD.length < 14 || AUTH_SECRET.length < 32)) {
+  throw new Error('Production requires NEXUS_ACCESS_PASSWORD (14+ characters) and NEXUS_SESSION_SECRET (32+ characters).');
+}
+if (AUTH_ENABLED && AUTH_SECRET.length < 32) throw new Error('NEXUS_SESSION_SECRET must contain at least 32 characters when authentication is enabled.');
+const loginAttempts = new Map();
+function signSession(payload) {
+  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+  return data + '.' + signature;
+}
+function verifySession(token) {
+  if (!AUTH_ENABLED || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const expected = createHmac('sha256', AUTH_SECRET).update(parts[0]).digest();
+  const actual = Buffer.from(parts[1], 'base64url');
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return false;
+  try { return JSON.parse(Buffer.from(parts[0], 'base64url').toString()).exp > Math.floor(Date.now()/1000); } catch { return false; }
+}
+function cookieValue(header, name) {
+  const entry = (header || '').split(';').map(v => v.trim()).find(v => v.startsWith(name + '='));
+  return entry ? decodeURIComponent(entry.slice(name.length + 1)) : '';
+}
+function setSessionCookie(res, token, maxAge) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', 'nexus_session=' + encodeURIComponent(token || '') + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + secure);
+}
+function sameOrigin(req) {
+  if (!req.headers.origin) return true;
+  try { return new URL(req.headers.origin).host === req.headers.host; } catch { return false; }
+}
+
 const { getProviderStatus, generateWithProvider } = await import('./providers.mjs');
 const { getModelCatalog } = await import('./model-catalog.mjs');
 const { DEFAULT_RUNTIME_SETTINGS, normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
@@ -117,6 +153,34 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const method = req.method || 'GET';
+    if (method === 'GET' && url.pathname === '/api/auth/session') {
+      return send(res, 200, { authRequired: AUTH_ENABLED, authenticated: !AUTH_ENABLED || verifySession(cookieValue(req.headers.cookie, 'nexus_session')) });
+    }
+    if (method === 'POST' && url.pathname === '/api/auth/login') {
+      if (!AUTH_ENABLED) return send(res, 200, { authenticated: true, authRequired: false });
+      const ip = req.socket.remoteAddress || 'unknown';
+      let attempts = loginAttempts.get(ip) || { count: 0, resetAt: Date.now() + 900000 };
+      if (Date.now() > attempts.resetAt) attempts = { count: 0, resetAt: Date.now() + 900000 };
+      if (attempts.count >= 8) return send(res, 429, { error: 'Слишком много попыток. Подожди 15 минут.' });
+      const body = await readBody(req);
+      const supplied = Buffer.from(typeof body.password === 'string' ? body.password : '');
+      const expected = Buffer.from(AUTH_PASSWORD);
+      const valid = supplied.length === expected.length && timingSafeEqual(supplied, expected);
+      if (!valid) { attempts.count++; loginAttempts.set(ip, attempts); return send(res, 401, { error: 'Неверный пароль.' }); }
+      loginAttempts.delete(ip);
+      const token = signSession({ exp: Math.floor(Date.now()/1000) + SESSION_TTL_SECONDS });
+      setSessionCookie(res, token, SESSION_TTL_SECONDS);
+      return send(res, 200, { authenticated: true, authRequired: true });
+    }
+    if (method === 'POST' && url.pathname === '/api/auth/logout') {
+      setSessionCookie(res, '', 0);
+      return send(res, 200, { authenticated: false });
+    }
+    if (url.pathname.startsWith('/api/')) {
+      if (AUTH_ENABLED && !verifySession(cookieValue(req.headers.cookie, 'nexus_session'))) return send(res, 401, { error: 'Требуется авторизация.' });
+      if (AUTH_ENABLED && !sameOrigin(req)) return send(res, 403, { error: 'Cross-origin request blocked.' });
+    }
+
 
     if (method === 'GET' && url.pathname === '/api/test-runs') {
       return send(res, 200, { testRuns: state.testRuns || [], running: activeTestRun });
@@ -571,5 +635,6 @@ const server = createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`[NEXUS API] listening on http://${HOST}:${PORT}`);
-  console.log('[NEXUS API] local-only by default; provider calls are not enabled.');
+  console.log('[NEXUS API] authentication: ' + (AUTH_ENABLED ? 'enabled' : 'disabled (local development)'));
+  console.log('[NEXUS API] provider calls are not enabled by default.');
 });
