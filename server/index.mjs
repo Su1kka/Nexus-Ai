@@ -10,6 +10,7 @@ const DATA_FILE = resolve(DATA_DIR, 'state.json');
 const HOST = process.env.NEXUS_HOST || '127.0.0.1';
 const PORT = Number(process.env.NEXUS_PORT || 8787);
 const MAX_BODY = 64 * 1024;
+const { getProviderStatus, generateWithProvider } = await import('./providers.mjs');
 
 const initialState = {
   messages: [
@@ -98,15 +99,32 @@ const server = createServer(async (req, res) => {
         ok: true,
         service: 'nexus-api',
         version: '0.2.0',
-        providers: {
-          openai: Boolean(process.env.OPENAI_API_KEY),
-          anthropic: Boolean(process.env.ANTHROPIC_API_KEY),
-          gemini: Boolean(process.env.GEMINI_API_KEY)
-        },
-        note: 'Provider credentials are detected server-side only; model calls are not implemented yet.'
+        providers: getProviderStatus(),
+        providerCallsEnabled: process.env.NEXUS_ENABLE_PROVIDER_CALLS === 'true',
+        note: 'Credentials stay server-side. Provider calls require explicit NEXUS_ENABLE_PROVIDER_CALLS=true.'
       });
     }
 
+    if (method === 'POST' && url.pathname === '/api/agents/execute') {
+      const body = await readBody(req);
+      const provider = cleanText(body.provider, 20).toLowerCase();
+      const role = cleanText(body.role, 40);
+      const prompt = cleanText(body.prompt, 12000);
+      if (!['Architect', 'Developer', 'Reviewer', 'Tester'].includes(role)) return send(res, 400, { error: 'A valid agent role is required.' });
+      if (!prompt) return send(res, 400, { error: 'Prompt is required.' });
+      try {
+        const result = await generateWithProvider({
+          provider, model: cleanText(body.model, 100),
+          system: cleanText(body.system, 4000) || ('You are the ' + role + ' agent in NEXUS. Be precise, state uncertainty, and do not claim actions you did not perform.'),
+          messages: [{ role: 'user', content: prompt }]
+        });
+        addActivity('Получен ответ внешней модели', role + ' · ' + provider);
+        await persist();
+        return send(res, 200, { result, role, mode: 'live-provider' });
+      } catch (error) {
+        return send(res, error.status || 502, { error: error.message || 'Provider request failed.' });
+      }
+    }
     if (method === 'GET' && url.pathname === '/api/state') {
       return send(res, 200, state);
     }
