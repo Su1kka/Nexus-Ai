@@ -91,3 +91,18 @@ Never commit `.env`, API keys, passwords, or other secrets. Do not put provider 
 - Vite 6
 - Node.js built-in HTTP server
 - lucide-react
+
+
+## Approved GitHub branch publishing
+
+NEXUS can publish an explicitly approved file proposal to a dedicated branch. It never pushes directly to the configured base branch.
+
+Configure these variables in the **server environment only** (never in browser code or committed files):
+
+- `NEXUS_GITHUB_TOKEN`: fine-grained GitHub token with **Contents: Read and write** access to the target repository.
+- `NEXUS_GITHUB_REPOSITORY`: repository in `owner/name` format.
+- `NEXUS_GITHUB_BASE_BRANCH`: base branch to branch from (defaults to `main`).
+
+The workflow is: generate proposal → inspect diff → approve proposal in NEXUS → explicitly choose **Create branch**. NEXUS re-reads the base branch and verifies each proposed file still matches its original content before creating a commit and a branch named `nexus/approved-...`. If the source changed, the proposal is rejected as stale and no branch is created. GitHub Actions can then run the repository checks on the new branch.
+
+GitHub publishing remains unavailable until server-side configuration is present. Do not paste tokens into chat, the UI, or repository files. The API is intended for local use on `127.0.0.1`; do not expose it publicly without authentication.
