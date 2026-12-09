@@ -140,3 +140,18 @@ When NEXUS runs on a remote cloud server, the local Ollama adapter points to tha
 ## Additional cloud providers
 
 NEXUS also includes OpenAI-compatible server-side adapters for Cerebras, Mistral, Together AI and SambaNova. The curated catalog includes Cerebras GPT-OSS/Qwen entries, Mistral Small/Large, Together GPT-OSS 120B and SambaNova GLM-5.3/GPT-OSS 120B. These are **not marked as permanently free**: provider trials, credits, model availability and pricing vary by account and can change. Configure credentials only in the backend environment. Provider calls remain disabled unless `NEXUS_ENABLE_PROVIDER_CALLS=true`; NEXUS does not automatically fall back to a paid provider.
+
+
+## Private web deployment (Render)
+
+The Node server serves both the built Vite app and the API from the same origin. The hosted app requires owner authentication; production startup refuses to run unless both secrets are configured.
+
+1. In Render, choose **New → Blueprint** and connect this repository.
+2. Select the `nexus-initial-build` branch (or merge it to the deployment branch only after reviewing it).
+3. Render reads `render.yaml`. Set `NEXUS_ACCESS_PASSWORD` in the service environment to a unique password of at least 14 characters. Render generates `NEXUS_SESSION_SECRET` automatically.
+4. Deploy. Open the generated `.onrender.com` address and sign in.
+5. On iPhone, open the address in Safari → Share → Add to Home Screen.
+
+Authentication uses an HttpOnly, Secure (in production), SameSite=Strict signed session cookie with a seven-day expiry and a basic per-IP login attempt limit. All API routes except the login/session bootstrap require a valid session. Mutating API requests reject cross-origin browser requests. Provider calls remain disabled by default.
+
+**Free Render services have ephemeral storage and may sleep when idle.** The current JSON state file can be lost on restart/redeploy, and the first request after idle may be slow. Do not treat the free service as durable storage; a persistent database/disk is a later milestone. No provider/API keys are required to deploy the interface.
