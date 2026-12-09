@@ -2,10 +2,11 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateAgentResult } from '../server/agent-contracts.mjs';
+import { readWorkspaceSnapshot } from '../server/workspace.mjs';
 
 let child;
 let baseUrl;
@@ -318,4 +319,34 @@ test('Developer contract accepts safe complete file proposals and rejects unsafe
   assert.equal(validateAgentResult('Developer', { ...base, fileChanges: [{ path: '../.env', content: 'secret' }] }).valid, false);
   assert.equal(validateAgentResult('Developer', { ...base, fileChanges: [{ path: 'server/a.mjs', content: 'a' }, { path: 'server/a.mjs', content: 'b' }] }).valid, false);
   assert.equal(validateAgentResult('Developer', { ...base, fileChanges: Array.from({ length: 6 }, (_, i) => ({ path: 'server/f' + i + '.mjs', content: '' })) }).valid, false);
+});
+
+
+test('workspace snapshot reads project source while excluding secrets and dependencies', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nexus-workspace-test-'));
+  try {
+    await mkdir(join(root, 'src'), { recursive: true });
+    await mkdir(join(root, 'node_modules', 'pkg'), { recursive: true });
+    await writeFile(join(root, 'src', 'app.jsx'), 'export default 1;');
+    await writeFile(join(root, 'README.md'), '# Project');
+    await writeFile(join(root, '.env'), 'TOKEN=do-not-read');
+    await writeFile(join(root, '.env.example'), 'TOKEN=placeholder');
+    await writeFile(join(root, 'node_modules', 'pkg', 'index.js'), 'ignored');
+    const snapshot = await readWorkspaceSnapshot(root);
+    const paths = snapshot.files.map(file => file.path);
+    assert.deepEqual(paths, ['README.md', 'src/app.jsx']);
+    assert.equal(snapshot.files.some(file => file.content.includes('do-not-read')), false);
+    assert.equal(snapshot.truncated, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('workspace snapshot endpoint exposes read-only repository context without environment files', async () => {
+  const response = await fetch(baseUrl + '/api/workspace/snapshot');
+  assert.equal(response.status, 200);
+  const snapshot = await response.json();
+  assert.ok(snapshot.files.some(file => file.path === 'server/index.mjs'));
+  assert.equal(snapshot.files.some(file => file.path.startsWith('node_modules/')), false);
+  assert.equal(snapshot.files.some(file => file.path.startsWith('.env')), false);
 });
