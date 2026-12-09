@@ -257,13 +257,13 @@ const server = createServer(async (req, res) => {
       if (!objective) return send(res, 400, { error: 'Objective is required.' });
       if (!provider) return send(res, 400, { error: 'Выбери ChatGPT, Claude или Gemini для реального запуска.' });
       const { createPlan } = await import('./orchestrator.mjs');
-      const { validateAgentResult, AGENT_CONTRACTS } = await import('./agent-contracts.mjs');
+      const { validateAgentResult, AGENT_CONTRACTS, validateFileChanges } = await import('./agent-contracts.mjs');
       const plan = createPlan(objective, brain);
       const run = { id: plan.id, objective, brain, provider, mode: 'live-provider', status: 'in_progress', createdAt: new Date().toISOString(), contextSnapshot: (state.projectContext || []).map(item => ({ content: item.content, source: item.source, createdAt: item.createdAt })), steps: [] };
       const previous = [];
       const instructions = {
         Architect: 'Составь архитектурный план. Верни только JSON с полями assumptions (array), plan (array), risks (array), acceptanceCriteria (array).',
-        Developer: 'На основе утверждённой пока только как предложение архитектуры составь конкретное предложение реализации. НЕ утверждай, что изменял файлы. Верни только JSON с полями changeSummary (string), files (array объектов или строк с предполагаемыми файлами), implementationNotes (array).',
+        Developer: 'На основе архитектурного плана составь конкретное предложение реализации. У тебя нет исходников репозитория: НЕ выдумывай существующее содержимое и НЕ утверждай, что менял файлы. Верни JSON с полями changeSummary (string), files (array), implementationNotes (array), fileChanges (optional array максимум 5 объектов {path, content}). Заполняй fileChanges ТОЛЬКО если можешь дать полный самостоятельный текст новых файлов; не предлагай замену существующих файлов без их исходников. Разрешены только пути src/, server/, test/ и README.md. Если не уверен — верни пустой массив.');
         Reviewer: 'Независимо проверь предложенный план и реализацию. Верни только JSON с полями findings (array), blockingIssues (array), recommendation (string).',
         Tester: 'Составь план проверок. Ты не запускал тесты и не имеешь доступа к репозиторию. Явно укажи это в result. Верни только JSON с полями testPlan (array), checks (array), result (string).'
       };
@@ -282,6 +282,23 @@ const server = createServer(async (req, res) => {
           const approval = { id: randomUUID(), title: 'Проверить результат ' + agent, detail: summary.slice(0, 2000), agent, type: 'Результат реального AI-агента', runId: run.id, stepId: step.id, createdAt: new Date().toISOString() };
           state.approvals.unshift(approval);
           run.steps.push({ ...step, status: 'waiting_approval', result: { summary, structured }, approvalId: approval.id, usage: generated.usage || null });
+          if (agent === 'Developer' && Array.isArray(structured.fileChanges) && structured.fileChanges.length) {
+            const fileValidation = validateFileChanges(structured.fileChanges);
+            if (!fileValidation.valid) throw new Error('Developer предложил небезопасные файлы: ' + fileValidation.missing.join('; '));
+            const normalizedFiles = structured.fileChanges.map(file => ({ path: file.path.trim(), content: file.content, characters: file.content.length }));
+            const proposal = {
+              id: randomUUID(), title: 'Изменения от Developer: ' + objective.slice(0, 100),
+              summary: String(structured.changeSummary || 'Предложены новые файлы.').slice(0, 2000),
+              agent: 'Developer', status: 'pending_approval', files: normalizedFiles, runId: run.id, createdAt: new Date().toISOString()
+            };
+            const proposalApproval = {
+              id: randomUUID(), title: 'Проверить файлы от Developer',
+              detail: proposal.summary + '\\nФайлы: ' + normalizedFiles.map(file => file.path).join(', '),
+              agent: 'Developer', type: 'Предложение изменений файлов', proposalId: proposal.id, runId: run.id, createdAt: new Date().toISOString()
+            };
+            state.workspaceProposals = [proposal, ...(state.workspaceProposals || [])].slice(0, 30);
+            state.approvals.unshift(proposalApproval);
+          }
           previous.push({ agent, result: structured });
         }
         run.status = 'waiting_approval';
