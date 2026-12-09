@@ -204,3 +204,44 @@ test('agent execution rejects unknown agent roles', async () => {
   });
   assert.equal(response.status, 400);
 });
+
+
+test('runtime model limits can be read, updated, clamped, and persisted', async () => {
+  const initial = await fetch(baseUrl + '/api/settings/runtime');
+  assert.equal(initial.status, 200);
+  const initialData = await initial.json();
+  assert.equal(initialData.settings.requestTimeoutMs, 30000);
+  assert.equal(initialData.settings.maxOutputTokens, 1200);
+
+  const saved = await fetch(baseUrl + '/api/settings/runtime', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ settings: {
+      requestTimeoutMs: 45000,
+      maxOutputTokens: 2400,
+      maxPromptChars: 20000,
+      requestsPerMinute: 7
+    } })
+  });
+  assert.equal(saved.status, 200);
+  const savedData = await saved.json();
+  assert.deepEqual(savedData.settings, {
+    requestTimeoutMs: 45000,
+    maxOutputTokens: 2400,
+    maxPromptChars: 20000,
+    requestsPerMinute: 7
+  });
+
+  const clamped = await fetch(baseUrl + '/api/settings/runtime', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ requestTimeoutMs: 1, maxOutputTokens: 99999, maxPromptChars: -1, requestsPerMinute: 999 })
+  });
+  const clampedData = await clamped.json();
+  assert.deepEqual(clampedData.settings, {
+    requestTimeoutMs: 5000,
+    maxOutputTokens: 8192,
+    maxPromptChars: 1000,
+    requestsPerMinute: 60
+  });
+});
