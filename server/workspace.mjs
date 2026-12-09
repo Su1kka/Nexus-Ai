@@ -63,3 +63,37 @@ export async function readWorkspaceSnapshot(root, options = {}) {
   await walk(rootPath);
   return { files, fileCount: files.length, totalChars, truncated };
 }
+
+export function createUnifiedDiff(path, oldContent, newContent) {
+  const oldText = typeof oldContent === 'string' ? oldContent : '';
+  const oldLines = oldText.split('\n');
+  const newLines = String(newContent ?? '').split('\n');
+  if (oldLines.length * newLines.length > 250000) {
+    return '--- ' + (oldText ? 'a/' + path : '/dev/null') + '\n+++ b/' + path + '\n[Diff omitted: file is too large for an inline comparison.]';
+  }
+  const rows = Array.from({ length: oldLines.length + 1 }, () => new Uint32Array(newLines.length + 1));
+  for (let i = oldLines.length - 1; i >= 0; i--) {
+    for (let j = newLines.length - 1; j >= 0; j--) {
+      rows[i][j] = oldLines[i] === newLines[j]
+        ? rows[i + 1][j + 1] + 1
+        : Math.max(rows[i + 1][j], rows[i][j + 1]);
+    }
+  }
+  const changes = [];
+  let i = 0;
+  let j = 0;
+  while (i < oldLines.length || j < newLines.length) {
+    if (i < oldLines.length && j < newLines.length && oldLines[i] === newLines[j]) {
+      changes.push(' ' + oldLines[i]); i++; j++;
+    } else if (i < oldLines.length && (j >= newLines.length || rows[i + 1][j] >= rows[i][j + 1])) {
+      changes.push('-' + oldLines[i]); i++;
+    } else {
+      changes.push('+' + newLines[j]); j++;
+    }
+  }
+  return [
+    '--- ' + (oldText ? 'a/' + path : '/dev/null'),
+    '+++ b/' + path,
+    ...changes
+  ].join('\n');
+}
