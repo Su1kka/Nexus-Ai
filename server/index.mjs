@@ -14,6 +14,7 @@ const { getProviderStatus, generateWithProvider } = await import('./providers.mj
 const { DEFAULT_RUNTIME_SETTINGS, normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
 const { readWorkspaceSnapshot, createUnifiedDiff, isSafeWorkspacePath } = await import('./workspace.mjs');
 const { applyApprovedProposal } = await import('./github-apply.mjs');
+const { runProjectChecks } = await import('./test-runner.mjs');
 
 const initialState = {
   messages: [
@@ -29,6 +30,7 @@ const initialState = {
   ],
   orchestratorRuns: [],
   workspaceProposals: [],
+  testRuns: [],
   projectContext: [],
   runtimeSettings: { ...DEFAULT_RUNTIME_SETTINGS },
   activity: [
@@ -37,6 +39,7 @@ const initialState = {
 };
 
 let writeQueue = Promise.resolve();
+let activeTestRun = false;
 
 async function loadState() {
   await mkdir(DATA_DIR, { recursive: true });
@@ -98,6 +101,79 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const method = req.method || 'GET';
+
+    if (method === 'GET' && url.pathname === '/api/test-runs') {
+      return send(res, 200, { testRuns: state.testRuns || [], running: activeTestRun });
+    }
+
+    if (method === 'POST' && url.pathname === '/api/test-runs/run') {
+      if (activeTestRun) return send(res, 409, { error: 'A test run is already in progress.' });
+      activeTestRun = true;
+      const testRun = { id: randomUUID(), status: 'running', steps: [], createdAt: new Date().toISOString() };
+      state.testRuns = [testRun, ...(state.testRuns || [])].slice(0, 20);
+      addActivity('Tester запустил проверки проекта', 'Синтаксис · API-тесты · сборка интерфейса');
+      await persist();
+      try {
+        const result = await runProjectChecks(ROOT, {
+          onStep: async step => {
+            const existing = testRun.steps.findIndex(item => item.id === step.id);
+            if (existing >= 0) testRun.steps[existing] = step;
+            else testRun.steps.push(step);
+            await persist();
+          }
+        });
+        Object.assign(testRun, result);
+        addActivity(result.status === 'passed' ? 'Tester завершил проверки успешно' : 'Tester обнаружил ошибки', result.summary);
+        await persist();
+        return send(res, result.status === 'passed' ? 200 : 422, { testRun });
+      } catch (error) {
+        testRun.status = 'failed';
+        testRun.error = cleanText(error.message, 1000) || 'Test runner failed.';
+        testRun.completedAt = new Date().toISOString();
+        await persist();
+        return send(res, 500, { testRun, error: testRun.error });
+      } finally {
+        activeTestRun = false;
+      }
+    }
+
+    const repairTestMatch = url.pathname.match(/^\/api\/test-runs\/([^/]+)\/repair$/);
+    if (method === 'POST' && repairTestMatch) {
+      const testRun = (state.testRuns || []).find(item => item.id === decodeURIComponent(repairTestMatch[1]));
+      if (!testRun) return send(res, 404, { error: 'Test run not found.' });
+      if (testRun.status !== 'failed') return send(res, 409, { error: 'Only failed test runs can be sent to Developer.' });
+      const body = await readBody(req);
+      const provider = cleanText(body.provider, 20).toLowerCase();
+      if (!['openai', 'anthropic', 'gemini'].includes(provider)) return send(res, 400, { error: 'Choose a supported AI provider.' });
+      try {
+        const { validateAgentResult, validateFileChanges } = await import('./agent-contracts.mjs');
+        const snapshot = await readWorkspaceSnapshot(ROOT, { maxFiles: 80, maxTotalChars: 18000, maxFileChars: 5000 });
+        const failedSteps = testRun.steps.filter(step => !step.ok);
+        const failureReport = failedSteps.map(step => step.label + '\\n' + (step.error || '') + '\\n' + step.output).join('\\n\\n').slice(0, 14000);
+        const repositoryContext = snapshot.files.map(file => 'FILE ' + file.path + (file.truncated ? ' [TRUNCATED]' : '') + '\\n' + file.content).join('\\n\\n').slice(0, 16000);
+        const prompt = 'Ты Developer в NEXUS. Найди причины ошибок тестирования и предложи исправления.\\n\\nОТЧЁТ TESTER:\\n' + failureReport + '\\n\\nСНИМОК РЕПОЗИТОРИЯ:\\n' + repositoryContext + '\\n\\nВерни только JSON с полями changeSummary (string), files (array), implementationNotes (array), fileChanges (array максимум 5 объектов {path, content}). В fileChanges передавай полное итоговое содержимое файлов. Не заявляй, что запускал тесты или применил изменения. Не предлагай изменения, если контекста недостаточно.';
+        const generated = await generateWithProvider({ provider, system: 'Ты Developer. Исправляй только ошибки, подтверждённые отчётом. Ответ — валидный JSON без markdown fences.', messages: [{ role: 'user', content: prompt }], settings: state.runtimeSettings || DEFAULT_RUNTIME_SETTINGS });
+        let structured;
+        try { structured = JSON.parse(generated.text.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '')); }
+        catch { return send(res, 422, { error: 'Developer вернул невалидный JSON. Повтори запрос после корректировки.' }); }
+        const validation = validateAgentResult('Developer', structured);
+        if (!validation.valid) return send(res, 422, { error: 'Developer не заполнил обязательные поля: ' + validation.missing.join(', ') });
+        if (!Array.isArray(structured.fileChanges) || !structured.fileChanges.length) return send(res, 200, { analysis: structured, proposal: null, message: 'Developer проанализировал ошибки, но не сформировал безопасное предложение файлов.' });
+        const fileValidation = validateFileChanges(structured.fileChanges);
+        if (!fileValidation.valid) return send(res, 422, { error: 'Developer предложил небезопасные файлы: ' + fileValidation.missing.join('; ') });
+        const normalizedFiles = structured.fileChanges.map(file => { const path = file.path.trim(); const original = snapshot.files.find(item => item.path === path); return { path, oldContent: original?.content ?? null, content: file.content, diff: createUnifiedDiff(path, original?.content ?? '', file.content), characters: file.content.length }; });
+        const proposal = { id: randomUUID(), title: 'Исправления Tester: ' + testRun.id.slice(0, 8), summary: String(structured.changeSummary || 'Исправления по отчёту Tester.').slice(0, 2000), agent: 'Developer', status: 'pending_approval', files: normalizedFiles, testRunId: testRun.id, createdAt: new Date().toISOString() };
+        const approval = { id: randomUUID(), title: 'Проверить исправления после тестирования', detail: proposal.summary + '\\nФайлы: ' + normalizedFiles.map(file => file.path).join(', '), agent: 'Developer', type: 'Исправления по отчёту Tester', proposalId: proposal.id, createdAt: new Date().toISOString() };
+        state.workspaceProposals = [proposal, ...(state.workspaceProposals || [])].slice(0, 30);
+        state.approvals.unshift(approval);
+        testRun.repairProposalId = proposal.id;
+        addActivity('Ошибки Tester переданы Developer', proposal.summary.slice(0, 120));
+        await persist();
+        return send(res, 201, { analysis: structured, proposal: { ...proposal, files: proposal.files.map(({ path, characters, diff }) => ({ path, characters, diff })) }, approval });
+      } catch (error) {
+        return send(res, error.status || 502, { error: error.message || 'Developer repair request failed.' });
+      }
+    }
 
     if (method === 'GET' && url.pathname === '/api/health') {
       return send(res, 200, {
