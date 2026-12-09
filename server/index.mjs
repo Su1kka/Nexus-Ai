@@ -13,6 +13,7 @@ const MAX_BODY = 64 * 1024;
 const { getProviderStatus, generateWithProvider } = await import('./providers.mjs');
 const { DEFAULT_RUNTIME_SETTINGS, normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
 const { readWorkspaceSnapshot, createUnifiedDiff, isSafeWorkspacePath } = await import('./workspace.mjs');
+const { applyApprovedProposal } = await import('./github-apply.mjs');
 
 const initialState = {
   messages: [
@@ -187,6 +188,24 @@ const server = createServer(async (req, res) => {
       addActivity('Developer подготовил предложение изменений', title);
       await persist();
       return send(res, 201, { proposal: { ...proposal, files: proposal.files.map(({ path, characters }) => ({ path, characters })) }, approval });
+    }
+
+    const applyProposalMatch = url.pathname.match(/^\/api\/workspace\/proposals\/([^/]+)\/apply$/);
+    if (method === 'POST' && applyProposalMatch) {
+      const proposalId = decodeURIComponent(applyProposalMatch[1]);
+      const proposal = (state.workspaceProposals || []).find(item => item.id === proposalId);
+      if (!proposal) return send(res, 404, { error: 'Proposal not found.' });
+      if (proposal.status !== 'approved_for_manual_application') return send(res, 409, { error: 'Proposal must be approved before applying.' });
+      if (proposal.appliedBranch) return send(res, 409, { error: 'Proposal has already been applied to a branch.', branch: proposal.appliedBranch });
+      const applied = await applyApprovedProposal(proposal);
+      proposal.status = 'applied_to_branch';
+      proposal.appliedBranch = applied.branch;
+      proposal.appliedCommit = applied.commitSha;
+      proposal.appliedAt = new Date().toISOString();
+      proposal.github = applied;
+      addActivity('Одобренные изменения отправлены в GitHub-ветку', applied.branch);
+      await persist();
+      return send(res, 201, { proposal, github: applied });
     }
 
     const proposalMatch = url.pathname.match(/^\/api\/workspace\/proposals\/([^/]+)$/);
