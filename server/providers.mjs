@@ -16,9 +16,19 @@ const PROVIDERS = {
   }
 };
 
-const MAX_PROMPT_CHARS = 12_000;
-const MAX_OUTPUT_TOKENS = 1_200;
-const REQUEST_TIMEOUT_MS = 30_000;
+const recentRequests = new Map();
+
+function enforceRateLimit(provider, limit) {
+  const now = Date.now();
+  const recent = (recentRequests.get(provider) || []).filter(time => now - time < 60_000);
+  if (recent.length >= limit) {
+    const error = new Error('Provider request limit reached. Try again after the current minute.');
+    error.status = 429;
+    throw error;
+  }
+  recent.push(now);
+  recentRequests.set(provider, recent);
+}
 
 export function getProviderStatus(env = process.env) {
   return Object.entries(PROVIDERS).reduce((result, [id, config]) => {
@@ -31,7 +41,7 @@ export function getProviderStatus(env = process.env) {
   }, {});
 }
 
-function normalizeMessages(messages) {
+function normalizeMessages(messages, maxPromptChars) {
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > 20) {
     throw new Error('messages must contain between 1 and 20 entries.');
   }
@@ -40,14 +50,14 @@ function normalizeMessages(messages) {
       throw new Error('Each message needs a user/assistant role and text content.');
     }
     const content = message.content.trim();
-    if (!content || content.length > MAX_PROMPT_CHARS) throw new Error('Message content is empty or too long.');
+    if (!content || content.length > maxPromptChars) throw new Error('Message content is empty or too long.');
     return { role: message.role, content };
   });
 }
 
-async function requestJson(url, options) {
+async function requestJson(url, options, timeoutMs) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, { ...options, signal: controller.signal });
     const payload = await response.json().catch(() => ({}));
@@ -69,7 +79,10 @@ async function requestJson(url, options) {
   }
 }
 
-export async function generateWithProvider({ provider, model, system, messages }, env = process.env) {
+export async function generateWithProvider({ provider, model, system, messages, settings = {} }, env = process.env) {
+  const { normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
+  const limits = normalizeRuntimeSettings(settings);
+  enforceRateLimit(provider, limits.requestsPerMinute);
   const config = PROVIDERS[provider];
   if (!config) {
     const error = new Error('Unsupported provider.');
@@ -88,7 +101,7 @@ export async function generateWithProvider({ provider, model, system, messages }
     throw error;
   }
 
-  const cleanMessages = normalizeMessages(messages);
+  const cleanMessages = normalizeMessages(messages, limits.maxPromptChars);
   const systemText = typeof system === 'string' ? system.trim().slice(0, 4000) : '';
   const selectedModel = typeof model === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(model)
     ? model
@@ -103,10 +116,10 @@ export async function generateWithProvider({ provider, model, system, messages }
         model: selectedModel,
         instructions: systemText || undefined,
         input: cleanMessages.map(item => ({ role: item.role, content: [{ type: 'input_text', text: item.content }] })),
-        max_output_tokens: MAX_OUTPUT_TOKENS,
+        max_output_tokens: limits.maxOutputTokens,
         store: false
       })
-    });
+    }, limits.requestTimeoutMs);
     const text = (payload.output || []).flatMap(item => item.content || [])
       .filter(item => item.type === 'output_text').map(item => item.text).join('\\n');
     return { provider, model: selectedModel, text, usage: payload.usage || null };
@@ -120,9 +133,9 @@ export async function generateWithProvider({ provider, model, system, messages }
         model: selectedModel,
         system: systemText || undefined,
         messages: cleanMessages,
-        max_tokens: MAX_OUTPUT_TOKENS
+        max_tokens: limits.maxOutputTokens
       })
-    });
+    }, limits.requestTimeoutMs);
     return {
       provider, model: selectedModel,
       text: (payload.content || []).filter(item => item.type === 'text').map(item => item.text).join('\\n'),
@@ -141,7 +154,7 @@ export async function generateWithProvider({ provider, model, system, messages }
     body: JSON.stringify({
       systemInstruction: systemText ? { parts: [{ text: systemText }] } : undefined,
       contents,
-      generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS }
+      generationConfig: { maxOutputTokens: limits.maxOutputTokens }
     })
   });
   return {
