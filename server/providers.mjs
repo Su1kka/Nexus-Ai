@@ -1,19 +1,10 @@
 const PROVIDERS = {
-  openai: {
-    env: 'OPENAI_API_KEY',
-    defaultModel: 'gpt-4.1-mini',
-    endpoint: 'https://api.openai.com/v1/responses'
-  },
-  anthropic: {
-    env: 'ANTHROPIC_API_KEY',
-    defaultModel: 'claude-3-5-haiku-latest',
-    endpoint: 'https://api.anthropic.com/v1/messages'
-  },
-  gemini: {
-    env: 'GEMINI_API_KEY',
-    defaultModel: 'gemini-2.0-flash',
-    endpoint: 'https://generativelanguage.googleapis.com/v1beta/models'
-  }
+  openai: { env: 'OPENAI_API_KEY', defaultModel: 'gpt-4.1-mini', endpoint: 'https://api.openai.com/v1/responses', kind: 'responses' },
+  anthropic: { env: 'ANTHROPIC_API_KEY', defaultModel: 'claude-3-5-haiku-latest', endpoint: 'https://api.anthropic.com/v1/messages', kind: 'anthropic' },
+  gemini: { env: 'GEMINI_API_KEY', defaultModel: 'gemini-2.0-flash', endpoint: 'https://generativelanguage.googleapis.com/v1beta/models', kind: 'gemini' },
+  groq: { env: 'GROQ_API_KEY', defaultModel: 'openai/gpt-oss-120b', endpoint: 'https://api.groq.com/openai/v1/chat/completions', kind: 'chat' },
+  openrouter: { env: 'OPENROUTER_API_KEY', defaultModel: 'openrouter/free', endpoint: 'https://openrouter.ai/api/v1/chat/completions', kind: 'chat' },
+  ollama: { env: null, defaultModel: 'qwen2.5-coder:7b', endpoint: 'http://127.0.0.1:11434/api/chat', kind: 'ollama' }
 };
 
 const recentRequests = new Map();
@@ -32,10 +23,13 @@ function enforceRateLimit(provider, limit) {
 
 export function getProviderStatus(env = process.env) {
   return Object.entries(PROVIDERS).reduce((result, [id, config]) => {
+    const configured = config.env ? Boolean(env[config.env]) : true;
     result[id] = {
-      configured: Boolean(env[config.env]),
-      enabled: env.NEXUS_ENABLE_PROVIDER_CALLS === 'true' && Boolean(env[config.env]),
-      defaultModel: config.defaultModel
+      configured,
+      enabled: env.NEXUS_ENABLE_PROVIDER_CALLS === 'true' && configured,
+      defaultModel: config.defaultModel,
+      requiresKey: Boolean(config.env),
+      local: id === 'ollama'
     };
     return result;
   }, {});
@@ -73,6 +67,11 @@ async function requestJson(url, options, timeoutMs) {
       timeoutError.status = 504;
       throw timeoutError;
     }
+    if (error.code === 'ECONNREFUSED' || error.cause?.code === 'ECONNREFUSED') {
+      const localError = new Error('Ollama is not responding on 127.0.0.1:11434. Start the local Ollama service first.');
+      localError.status = 503;
+      throw localError;
+    }
     throw error;
   } finally {
     clearTimeout(timeout);
@@ -93,8 +92,8 @@ export async function generateWithProvider({ provider, model, system, messages, 
     error.status = 503;
     throw error;
   }
-  const apiKey = env[config.env];
-  if (!apiKey) {
+  const apiKey = config.env ? env[config.env] : null;
+  if (config.env && !apiKey) {
     const error = new Error(`Provider ${provider} is not configured on the server.`);
     error.status = 503;
     throw error;
@@ -103,13 +102,49 @@ export async function generateWithProvider({ provider, model, system, messages, 
   enforceRateLimit(provider, limits.requestsPerMinute);
   const cleanMessages = normalizeMessages(messages, limits.maxPromptChars);
   const systemText = typeof system === 'string' ? system.trim().slice(0, 4000) : '';
-  const selectedModel = typeof model === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(model)
+  const selectedModel = typeof model === 'string' && /^[a-zA-Z0-9._:/-]{1,140}$/.test(model)
     ? model
     : config.defaultModel;
 
-  let payload;
-  if (provider === 'openai') {
-    payload = await requestJson(config.endpoint, {
+  if (config.kind === 'chat') {
+    const payload = await requestJson(config.endpoint, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        'content-type': 'application/json',
+        ...(provider === 'openrouter' ? { 'HTTP-Referer': 'http://localhost:5173', 'X-Title': 'NEXUS AI' } : {})
+      },
+      body: JSON.stringify({
+        model: selectedModel,
+        messages: [...(systemText ? [{ role: 'system', content: systemText }] : []), ...cleanMessages],
+        max_tokens: limits.maxOutputTokens,
+        stream: false
+      })
+    }, limits.requestTimeoutMs);
+    return {
+      provider, model: selectedModel,
+      text: payload.choices?.[0]?.message?.content || '',
+      usage: payload.usage || null
+    };
+  }
+
+  if (config.kind === 'ollama') {
+    const baseUrl = String(env.NEXUS_OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/$/, '');
+    const payload = await requestJson(baseUrl + '/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: selectedModel,
+        messages: [...(systemText ? [{ role: 'system', content: systemText }] : []), ...cleanMessages],
+        stream: false,
+        options: { num_predict: limits.maxOutputTokens }
+      })
+    }, limits.requestTimeoutMs);
+    return { provider, model: selectedModel, text: payload.message?.content || '', usage: { prompt_tokens: payload.prompt_eval_count, completion_tokens: payload.eval_count } };
+  }
+
+  if (config.kind === 'responses') {
+    const payload = await requestJson(config.endpoint, {
       method: 'POST',
       headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -121,12 +156,12 @@ export async function generateWithProvider({ provider, model, system, messages, 
       })
     }, limits.requestTimeoutMs);
     const text = (payload.output || []).flatMap(item => item.content || [])
-      .filter(item => item.type === 'output_text').map(item => item.text).join('\\n');
+      .filter(item => item.type === 'output_text').map(item => item.text).join('\n');
     return { provider, model: selectedModel, text, usage: payload.usage || null };
   }
 
-  if (provider === 'anthropic') {
-    payload = await requestJson(config.endpoint, {
+  if (config.kind === 'anthropic') {
+    const payload = await requestJson(config.endpoint, {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -138,7 +173,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
     }, limits.requestTimeoutMs);
     return {
       provider, model: selectedModel,
-      text: (payload.content || []).filter(item => item.type === 'text').map(item => item.text).join('\\n'),
+      text: (payload.content || []).filter(item => item.type === 'text').map(item => item.text).join('\n'),
       usage: payload.usage || null
     };
   }
@@ -148,7 +183,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
     role: item.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: item.content }]
   }));
-  payload = await requestJson(url, {
+  const payload = await requestJson(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
@@ -159,7 +194,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
   }, limits.requestTimeoutMs);
   return {
     provider, model: selectedModel,
-    text: (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('\\n'),
+    text: (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('\n'),
     usage: payload.usageMetadata || null
   };
 }
