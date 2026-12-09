@@ -156,7 +156,7 @@ export async function generateWithProvider({ provider, model, system, messages, 
       contents,
       generationConfig: { maxOutputTokens: limits.maxOutputTokens }
     })
-  });
+  }, limits.requestTimeoutMs);
   return {
     provider, model: selectedModel,
     text: (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('\\n'),
