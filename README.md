@@ -119,3 +119,16 @@ Open **Тестирование** in the NEXUS UI and run the fixed check sequen
 The server executes only fixed argument arrays with `shell: false`; models cannot supply shell commands. Each process has a timeout and captured output is truncated before storage. Failed reports can be sent to Developer through a selected provider. Developer receives the report plus a bounded read-only repository snapshot and may create a normal file proposal for review. No files are changed by the Tester or Developer handoff itself.
 
 GitHub Actions also runs on `nexus/**` proposal branches, so a published proposal receives the same CI workflow as the development branch.
+
+
+## Coding model catalog
+
+NEXUS includes a curated catalog of coding-capable models and three additional adapters:
+
+- **Ollama (local):** Qwen2.5-Coder 7B / 3B and DeepSeek-Coder 6.7B. Runs on the user's own computer; no hosted model key is needed. A 7B quantized model is the first local option to try on a 12 GB GPU. Ollama itself must be installed and running.
+- **Groq:** OpenAI-compatible API adapter with GPT-OSS 120B, GPT-OSS 20B and Qwen 3.8 27B entries. Actual free-tier limits and model availability are controlled by Groq and can change.
+- **OpenRouter:** OpenAI-compatible API adapter with its dynamic free router and selected free model IDs. The free catalog changes frequently; a model can be unavailable even if it remains in the saved catalog.
+
+The model catalog is exposed at `GET /api/models/catalog`. Provider credentials stay in server environment variables: `GROQ_API_KEY` and `OPENROUTER_API_KEY`. Local Ollama uses `NEXUS_OLLAMA_BASE_URL` and does not require a key. All model calls remain disabled unless `NEXUS_ENABLE_PROVIDER_CALLS=true`.
+
+**Free does not mean unlimited or guaranteed:** cloud providers apply their own rate limits and eligibility rules. NEXUS labels free-tier options as changeable and does not silently switch to paid models. Do not send private source code, passwords, tokens, or personal data to a hosted provider unless its data-use terms are understood. The local Ollama route is the privacy-first option.
