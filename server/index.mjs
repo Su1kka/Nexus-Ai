@@ -26,6 +26,7 @@ const initialState = {
     { id: 'approval-bootstrap', title: 'Подтвердить первый этап API', detail: 'Локальный API готов. Следующий этап — подключить интерфейс к постоянному хранилищу и проверить поток подтверждений.', agent: 'Architect', type: 'Изменение проекта', createdAt: new Date().toISOString() }
   ],
   orchestratorRuns: [],
+  workspaceProposals: [],
   projectContext: [],
   runtimeSettings: { ...DEFAULT_RUNTIME_SETTINGS },
   activity: [
@@ -138,6 +139,57 @@ const server = createServer(async (req, res) => {
       addActivity('Обновлены лимиты моделей', 'Тайм-аут, токены, размер запроса и частота вызовов');
       await persist();
       return send(res, 200, { settings: state.runtimeSettings });
+    }
+
+    if (method === 'GET' && url.pathname === '/api/workspace/proposals') {
+      return send(res, 200, { proposals: state.workspaceProposals || [] });
+    }
+
+    if (method === 'POST' && url.pathname === '/api/workspace/proposals') {
+      const body = await readBody(req);
+      const title = cleanText(body.title, 180);
+      const summary = cleanText(body.summary, 2000);
+      const files = Array.isArray(body.files) ? body.files : [];
+      if (!title || !summary) return send(res, 400, { error: 'Proposal title and summary are required.' });
+      if (files.length < 1 || files.length > 8) return send(res, 400, { error: 'A proposal must contain between 1 and 8 files.' });
+      let totalBytes = 0;
+      const normalizedFiles = [];
+      const seenPaths = new Set();
+      for (const file of files) {
+        const path = typeof file?.path === 'string' ? file.path.trim() : '';
+        const content = typeof file?.content === 'string' ? file.content : null;
+        const allowed = /^(src|server|test)\/[A-Za-z0-9._/-]+$/.test(path) || path === 'README.md';
+        if (!allowed || path.includes('..') || path.startsWith('/') || path.includes('\\') || /(^|\/)\./.test(path)) {
+          return send(res, 400, { error: 'Proposal contains a disallowed or unsafe file path.', path });
+        }
+        if (seenPaths.has(path)) return send(res, 400, { error: 'Duplicate file paths are not allowed.', path });
+        if (content === null || content.length > 24000) return send(res, 400, { error: 'Each proposed file must contain text up to 24,000 characters.', path });
+        totalBytes += Buffer.byteLength(content, 'utf8');
+        if (totalBytes > 48000) return send(res, 413, { error: 'Total proposed file content exceeds 48,000 bytes.' });
+        seenPaths.add(path);
+        normalizedFiles.push({ path, content, characters: content.length });
+      }
+      const proposal = {
+        id: randomUUID(), title, summary, agent: cleanText(body.agent, 40) || 'Developer',
+        status: 'pending_approval', files: normalizedFiles, createdAt: new Date().toISOString()
+      };
+      const approval = {
+        id: randomUUID(), title: 'Проверить предложение файлов: ' + title,
+        detail: summary + '\\nФайлы: ' + normalizedFiles.map(file => file.path).join(', '),
+        agent: proposal.agent, type: 'Предложение изменений файлов',
+        proposalId: proposal.id, createdAt: new Date().toISOString()
+      };
+      state.workspaceProposals = [proposal, ...(state.workspaceProposals || [])].slice(0, 30);
+      state.approvals.unshift(approval);
+      addActivity('Developer подготовил предложение изменений', title);
+      await persist();
+      return send(res, 201, { proposal: { ...proposal, files: proposal.files.map(({ path, characters }) => ({ path, characters })) }, approval });
+    }
+
+    const proposalMatch = url.pathname.match(/^\\/api\\/workspace\\/proposals\\/([^/]+)$/);
+    if (method === 'GET' && proposalMatch) {
+      const proposal = (state.workspaceProposals || []).find(item => item.id === decodeURIComponent(proposalMatch[1]));
+      return proposal ? send(res, 200, { proposal }) : send(res, 404, { error: 'Proposal not found.' });
     }
 
     if (method === 'GET' && url.pathname === '/api/state') {
@@ -343,6 +395,14 @@ const server = createServer(async (req, res) => {
       const index = state.approvals.findIndex(item => item.id === id);
       if (index < 0) return send(res, 404, { error: 'Approval not found.' });
       const [approval] = state.approvals.splice(index, 1);
+      if (approval.proposalId) {
+        const proposal = (state.workspaceProposals || []).find(item => item.id === approval.proposalId);
+        if (proposal) {
+          proposal.status = body.decision === 'approved' ? 'approved_for_manual_application' : 'rejected';
+          proposal.reviewedAt = new Date().toISOString();
+          proposal.reviewNote = cleanText(body.note, 500);
+        }
+      }
       if (approval.runId && approval.stepId) {
         const run = (state.orchestratorRuns || []).find(item => item.id === approval.runId);
         const step = run?.steps.find(item => item.id === approval.stepId);
