@@ -25,6 +25,23 @@ export const AGENT_CONTRACTS = Object.freeze({
   }
 });
 
+export function validateFileChanges(fileChanges) {
+  if (fileChanges === undefined) return { valid: true, missing: [] };
+  if (!Array.isArray(fileChanges) || fileChanges.length > 5) return { valid: false, missing: ['fileChanges must contain at most 5 files'] };
+  const seen = new Set();
+  for (const file of fileChanges) {
+    const path = typeof file?.path === 'string' ? file.path.trim() : '';
+    if (!(/^(src|server|test)\/[A-Za-z0-9._/-]+$/.test(path) || path === 'README.md') ||
+        path.includes('..') || path.startsWith('/') || path.includes('\\\\') || /(^|\/)\./.test(path)) {
+      return { valid: false, missing: ['fileChanges contains an unsafe path'] };
+    }
+    if (seen.has(path)) return { valid: false, missing: ['fileChanges contains duplicate paths'] };
+    if (typeof file.content !== 'string' || file.content.length > 16000) return { valid: false, missing: ['each fileChanges.content must be text up to 16000 characters'] };
+    seen.add(path);
+  }
+  return { valid: true, missing: [] };
+}
+
 export function validateAgentResult(agent, result) {
   const contract = AGENT_CONTRACTS[agent];
   if (!contract) return { valid: false, missing: contract ? [] : ['known agent role'] };
@@ -33,5 +50,5 @@ export function validateAgentResult(agent, result) {
     return value === undefined || value === null || value === '' ||
       (Array.isArray(value) && value.length === 0);
   });
-  return { valid: missing.length === 0, missing };
+  const fileValidation = agent === 'Developer' ? validateFileChanges(result?.fileChanges) : { valid: true, missing: [] };\n  return { valid: missing.length === 0 && fileValidation.valid, missing: [...missing, ...fileValidation.missing] };
 }
