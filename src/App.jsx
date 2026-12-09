@@ -65,6 +65,8 @@ function App() {
   const [orchestratorBusy, setOrchestratorBusy] = useState(false);
   const [orchestratorNotice, setOrchestratorNotice] = useState('');
   const [runtimeSettings, setRuntimeSettings] = useState({ requestTimeoutMs: 30000, maxOutputTokens: 1200, maxPromptChars: 12000, requestsPerMinute: 10 });
+  const [bridgeStatus, setBridgeStatus] = useState({ configured: false, storage: 'local-only', pending: 0, total: 0 });
+  const [bridgeRefreshing, setBridgeRefreshing] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsMessage, setSettingsMessage] = useState('');
   const [applyingProposal, setApplyingProposal] = useState('');
@@ -90,6 +92,7 @@ function App() {
       setWorkspaceProposals(data.workspaceProposals || []); setProjectContext(data.projectContext || []);
       fetch('/api/models/catalog').then(r => r.ok ? r.json() : null).then(result => { if (result) { setModelCatalog(result.models || []); setProviderStatuses(result.providers || {}); } }).catch(() => {});
       fetch('/api/test-runs').then(r => r.ok ? r.json() : { testRuns: [] }).then(result => setTestRuns(result.testRuns || [])).catch(() => {});
+      refreshBridgeStatus();
       setApiOnline(true);
       fetch('/api/orchestrator/runs').then(r => r.ok ? r.json() : { runs: [] }).then(result => setOrchestratorRuns(result.runs || [])).catch(() => {});
     }).catch(() => setApiOnline(false));
@@ -115,6 +118,17 @@ function App() {
   ];
 
   const filteredTasks = useMemo(() => tasks.filter(t => (t.title + t.desc + t.owner).toLowerCase().includes(query.toLowerCase())), [tasks, query]);
+
+  async function refreshBridgeStatus() {
+    setBridgeRefreshing(true);
+    try {
+      const response = await fetch('/api/bridge/status');
+      if (!response.ok) throw new Error('Не удалось проверить NEXUS Bridge.');
+      setBridgeStatus(await response.json());
+    } catch (error) {
+      setBridgeStatus(current => ({ ...current, error: error.message || 'Bridge недоступен.' }));
+    } finally { setBridgeRefreshing(false); }
+  }
 
   async function saveRuntimeSettings(e) {
     e.preventDefault();
@@ -370,6 +384,7 @@ function App() {
           {section === 'approvals' && <><PageHead title="Очередь подтверждений" desc="Ни одно важное изменение не должно проходить без твоего решения."/><div className="approval-list">{approvals.map(a=><div className="panel approval" key={a.id}><div className="approval-icon"><ShieldCheck size={19}/></div><div className="approval-body"><span className="eyebrow">ЗАПРОС ОТ {a.agent.toUpperCase()}</span><h3>{a.title}</h3><p>{a.detail}</p><small>{a.type}</small>{a.proposalId && workspaceProposals.some(p=>p.id===a.proposalId) && <details className="proposal-details"><summary>Посмотреть предложенные файлы</summary>{workspaceProposals.find(p=>p.id===a.proposalId).files.map(file=><div key={file.path} className="proposal-file"><b>{file.path}</b><pre>{file.diff || file.content}</pre></div>)}</details>}</div><div className="approval-actions"><button className="approve" onClick={()=>resolveApproval(a.id,true)}><Check size={15}/> Одобрить</button><button className="reject" onClick={()=>resolveApproval(a.id,false)}>Отклонить</button></div></div>)}{approvals.length===0&&<div className="empty panel"><ShieldCheck size={25}/><b>Очередь пуста</b><span>Новые запросы на подтверждение появятся здесь.</span></div>}</div><div className="panel proposal-publish"><div><span className="eyebrow">GITHUB</span><h3>Одобренные изменения</h3><p>Сначала одобри предложение выше. Затем отправь его в отдельную ветку — main не изменяется.</p></div>{proposalActionMessage&&<p className="form-message">{proposalActionMessage}</p>}{workspaceProposals.filter(p=>['approved_for_manual_application','applied_to_branch'].includes(p.status)).map(p=><div className="proposal-publish-row" key={p.id}><div><b>{p.title}</b><small>{p.files.length} файлов · {p.status==='applied_to_branch'?'Ветка: '+p.appliedBranch:'Ожидает отправки в GitHub'}</small></div>{p.status==='approved_for_manual_application'?<button className="approve" disabled={!!applyingProposal} onClick={()=>applyProposal(p.id)}>{applyingProposal===p.id?'Отправка…':<><GitBranch size={15}/> Создать ветку</>}</button>:<a href={p.github?.branchUrl} target="_blank" rel="noreferrer">Открыть ветку <ArrowUpRight size={14}/></a>}</div>)}</div></>}
           {section === 'activity' && <><PageHead title="Журнал активности" desc="История событий и действий в рабочем пространстве."/><div className="panel timeline"><ActivityItem title="Создан интерфейс командного центра" detail="Ветка nexus-initial-build · только что" color="green"/><ActivityItem title="Подготовлены роли агентов" detail="Architect, Developer, Reviewer, Tester" color="violet"/><ActivityItem title="Создана очередь подтверждений" detail="Ожидает решения руководителя" color="orange"/><ActivityItem title="Проект инициализирован" detail="Nexus-Ai · main" color="blue"/></div></>}
           {section === 'settings' && <><PageHead title="Настройки" desc="Управление лимитами и поведением моделей."/>
+            <div className="panel settings-card"><h3>NEXUS Bridge · Связь с руководителем</h3><p>Отчёты агентов и результаты тестов отправляются в отдельную GitHub-ветку, откуда ChatGPT сможет их читать через подключённый GitHub.</p><div className="setting-row"><span>Канал отчётов</span><b className={bridgeStatus.configured?'green-text':'setting-status'}>{bridgeStatus.configured?'GitHub подключён':'Локальная очередь · GitHub не настроен'}</b></div><div className="setting-row"><span>Репозиторий</span><b>{bridgeStatus.repository || 'Не задан'}</b></div><div className="setting-row"><span>Ветка inbox</span><b>{bridgeStatus.branch || 'nexus-bridge-inbox'}</b></div><div className="setting-row"><span>Отчёты</span><b>{bridgeStatus.total || 0} · ожидают отправки: {bridgeStatus.pending || 0}</b></div><div className="runtime-actions"><button className="primary" type="button" onClick={refreshBridgeStatus} disabled={bridgeRefreshing}>{bridgeRefreshing?'Проверка…':'Проверить соединение'}</button><span className="green-text">{bridgeStatus.configured?'Отчёты будут сохраняться в GitHub.':'Нужны NEXUS_GITHUB_TOKEN и NEXUS_GITHUB_REPOSITORY в Render Environment.'}</span></div>{bridgeStatus.error&&<small className="setting-status">{bridgeStatus.error}</small>}</div>
             <form className="panel settings-card runtime-settings" onSubmit={saveRuntimeSettings}>
               <h3>Лимиты AI-запросов</h3>
               <p>Настройки сохраняются на сервере и применяются ко всем провайдерам. Значения ограничены безопасным диапазоном.</p>
