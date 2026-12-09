@@ -53,6 +53,45 @@ after(async () => {
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 
+test('NEXUS Bridge reports are stored locally and expose safe connection status', async () => {
+  const statusResponse = await fetch(baseUrl + '/api/bridge/status');
+  const status = await statusResponse.json();
+  assert.equal(statusResponse.status, 200);
+  assert.equal(status.configured, false);
+  assert.equal(status.storage, 'local-only');
+
+  const created = await fetch(baseUrl + '/api/bridge/reports', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      type: 'agent.completed',
+      title: 'Developer report',
+      summary: 'Prepared a reviewed implementation proposal.',
+      agent: 'Developer',
+      runId: 'test-run-bridge',
+      payload: { files: ['src/App.jsx'], checks: ['unit tests'] }
+    })
+  });
+  assert.equal(created.status, 201);
+  const data = await created.json();
+  assert.equal(data.report.title, 'Developer report');
+  assert.equal(data.report.delivery.published, false);
+  assert.equal(data.report.delivery.storage, 'local-only');
+
+  const inbox = await (await fetch(baseUrl + '/api/bridge/reports')).json();
+  assert.ok(inbox.reports.some(report => report.id === data.report.id));
+  assert.equal(JSON.stringify(status).includes('TOKEN'), false);
+});
+
+test('NEXUS Bridge rejects empty report summaries', async () => {
+  const response = await fetch(baseUrl + '/api/bridge/reports', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Empty report', summary: '   ' })
+  });
+  assert.equal(response.status, 400);
+});
+
 test('Tester history endpoint is available and reports no active run initially', async () => {
   const response = await fetch(baseUrl + '/api/test-runs');
   const data = await response.json();
