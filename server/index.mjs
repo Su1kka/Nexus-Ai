@@ -230,6 +230,23 @@ const server = createServer(async (req, res) => {
       return send(res, 201, { report, bridge: getBridgeStatus() });
     }
 
+    if (method === 'POST' && url.pathname === '/api/bridge/retry') {
+      if (!getBridgeStatus().configured) return send(res, 503, { error: 'GitHub Bridge is not configured.' });
+      const pending = (state.bridgeReports || []).filter(report => !report.delivery?.published).slice(0, 20);
+      let published = 0;
+      for (const report of pending) {
+        const { delivery, ...content } = report;
+        try {
+          report.delivery = await publishBridgeReport(content);
+          if (report.delivery.published) published++;
+        } catch (error) {
+          report.delivery = { published: false, storage: 'local-only', reason: 'publish_failed', error: cleanText(error.message, 300) };
+        }
+      }
+      await persist();
+      return send(res, 200, { attempted: pending.length, published, pending: (state.bridgeReports || []).filter(report => !report.delivery?.published).length });
+    }
+
     if (method === 'GET' && url.pathname === '/api/test-runs') {
       return send(res, 200, { testRuns: state.testRuns || [], running: activeTestRun });
     }
