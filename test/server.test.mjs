@@ -61,6 +61,15 @@ test('Tester history endpoint is available and reports no active run initially',
   assert.ok(Array.isArray(data.testRuns));
 });
 
+test('model catalog endpoint returns model metadata and provider readiness', async () => {
+  const response = await fetch(baseUrl + '/api/models/catalog');
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.ok(data.models.some(model => model.provider === 'ollama'));
+  assert.equal(data.providers.ollama.requiresKey, false);
+  assert.equal(data.providerCallsEnabled, false);
+});
+
 test('health endpoint reports API readiness without exposing secrets', async () => {
   const response = await fetch(baseUrl + '/api/health');
   const data = await response.json();
@@ -467,7 +476,7 @@ test('Tester exposes only a fixed, shell-free project check plan', () => {
   assert.ok(plan.some(step => step.args[0] === 'node_modules/vite/bin/vite.js'));
   assert.equal(plan.every(step => Array.isArray(step.args) && step.args.every(arg => typeof arg === 'string')), true);
   assert.equal(plan.some(step => step.args.includes('sh') || step.args.includes('bash') || step.args.includes('-c')), false);
-  assert.equal(plan.length, 11);
+  assert.equal(plan.length, 12);
 });
 
 
