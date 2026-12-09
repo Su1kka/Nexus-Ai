@@ -106,6 +106,7 @@ const server = createServer(async (req, res) => {
         version: '0.2.0',
         providers: getProviderStatus(),
         providerCallsEnabled: process.env.NEXUS_ENABLE_PROVIDER_CALLS === 'true',
+        githubPublishingConfigured: Boolean(process.env.NEXUS_GITHUB_TOKEN && process.env.NEXUS_GITHUB_REPOSITORY),
         note: 'Credentials stay server-side. Provider calls require explicit NEXUS_ENABLE_PROVIDER_CALLS=true.'
       });
     }
