@@ -8,6 +8,9 @@ const PROVIDERS = {
   mistral: { env: 'MISTRAL_API_KEY', defaultModel: 'mistral-small-latest', endpoint: 'https://api.mistral.ai/v1/chat/completions', kind: 'chat' },
   together: { env: 'TOGETHER_API_KEY', defaultModel: 'openai/gpt-oss-120b', endpoint: 'https://api.together.ai/v1/chat/completions', kind: 'chat' },
   sambanova: { env: 'SAMBANOVA_API_KEY', defaultModel: 'GLM-5.3', endpoint: 'https://api.sambanova.ai/v1/chat/completions', kind: 'chat' },
+  deepseek: { env: 'DEEPSEEK_API_KEY', defaultModel: 'deepseek-flash', endpoint: 'https://api.deepseek.com/chat/completions', kind: 'chat' },
+  qwen: { env: 'DASHSCOPE_API_KEY', defaultModel: 'qwen-plus', endpoint: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions', kind: 'chat' },
+  nvidia: { env: 'NVIDIA_API_KEY', defaultModel: 'deepseek-ai/deepseek-v4-flash', endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions', kind: 'chat' },
   ollama: { env: null, defaultModel: 'qwen3.5:9b', endpoint: 'http://127.0.0.1:11434/api/chat', kind: 'ollama' }
 };
 
