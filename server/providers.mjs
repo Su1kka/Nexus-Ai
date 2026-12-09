@@ -130,14 +130,14 @@ export async function generateWithProvider({ provider, model, system, messages }
     };
   }
 
-  const url = `${config.endpoint}/${encodeURIComponent(selectedModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `${config.endpoint}/${encodeURIComponent(selectedModel)}:generateContent`;
   const contents = cleanMessages.map(item => ({
     role: item.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: item.content }]
   }));
   payload = await requestJson(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       systemInstruction: systemText ? { parts: [{ text: systemText }] } : undefined,
       contents,
