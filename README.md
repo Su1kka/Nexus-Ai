@@ -17,7 +17,7 @@ NEXUS is a human-led workspace for coordinating AI agents. The current milestone
 - Vite development proxy for `/api`
 - Provider readiness indicators based on server-side environment variables
 
-**Important:** chat messages, tasks, and approval decisions now use the local API and persist in a JSON file. No external model calls are implemented. Provider environment variables are only detected; they are not used to send prompts. Agent cards are role placeholders. Do not expose the API server to the public internet: it currently has no authentication and binds to `127.0.0.1` by default.
+**Important:** chat messages, tasks, and approval decisions use the local API and persist in a JSON file. Server-side adapters for OpenAI, Anthropic, and Gemini are implemented, with a 30-second timeout and a 1,200-token output cap. Real model requests are disabled by default and require both a provider key and `NEXUS_ENABLE_PROVIDER_CALLS=true`. The browser never receives provider keys. Agent cards remain role placeholders; orchestration runs are still simulated until the provider execution flow is connected. Do not expose the API server to the public internet: it has no authentication and binds to `127.0.0.1` by default.
 
 ## Run locally
 
@@ -46,7 +46,8 @@ The API listens on `127.0.0.1:8787` by default and stores local state in `data/s
 
 ## API routes
 
-- `GET /api/health` — server status and provider-configured booleans (never returns secrets)
+- `GET /api/health` — server status and provider configured/enabled flags (never returns secrets)
+- `POST /api/agents/execute` — run one role prompt through an explicitly enabled server-side provider
 - `GET /api/state` — current messages, tasks, approvals, and activity
 - `POST /api/messages` — add a shared-room message
 - `POST /api/tasks` — create a task
@@ -56,10 +57,11 @@ The API listens on `127.0.0.1:8787` by default and stores local state in `data/s
 
 ## Server configuration
 
-Copy `.env.example` to `.env` for local configuration. Provider variables are placeholders only at this stage:
+Copy `.env.example` to `.env` for local configuration. Provider variables are server-only:
 - `OPENAI_API_KEY`
 - `ANTHROPIC_API_KEY`
 - `GEMINI_API_KEY`
+- `NEXUS_ENABLE_PROVIDER_CALLS=false` (keep false until you intentionally enable paid or quota-limited API usage)
 
 Never commit `.env`, API keys, passwords, or other secrets. Do not put provider credentials in browser code. API usage may incur charges or be subject to free-tier limits; ordinary ChatGPT, Claude, or Gemini web-chat subscriptions are not automatically API credentials.
 
@@ -68,9 +70,9 @@ Never commit `.env`, API keys, passwords, or other secrets. Do not put provider 
 1. Connect the frontend to the local API and persist UI state.
 2. Add authentication and authorization before any remote deployment.
 3. Define agent orchestration contracts and shared project memory.
-4. Implement server-side provider adapters with timeouts, quotas, and clear cost controls.
+4. Connect live provider execution to the orchestrator and agent UI, with explicit approval and usage limits.
 5. Add GitHub operations behind explicit approval gates.
-6. Add automated API tests, audit logging, and deployment hardening.
+6. Add authentication, audit logging, and deployment hardening.
 
 ## Project principles
 
