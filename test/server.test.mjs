@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateAgentResult } from '../server/agent-contracts.mjs';
 import { readWorkspaceSnapshot, createUnifiedDiff, isSafeWorkspacePath } from '../server/workspace.mjs';
+import { applyApprovedProposal } from '../server/github-apply.mjs';
 
 let child;
 let baseUrl;
@@ -361,4 +362,64 @@ test('workspace diffs show additions and removals and path policy permits safe c
   assert.equal(isSafeWorkspacePath('../.env'), false);
   assert.equal(isSafeWorkspacePath('server\\\\..\\\\.env'), false);
   assert.equal(isSafeWorkspacePath('private/id_rsa'), false);
+});
+
+
+test('GitHub publisher creates a dedicated branch only after validating original file contents', async () => {
+  const calls = [];
+  const fetchMock = async (url, options = {}) => {
+    calls.push({ url, options });
+    let payload = {};
+    if (url.endsWith('/git/ref/heads/main')) payload = { object: { sha: 'base-sha' } };
+    else if (url.endsWith('/git/commits/base-sha')) payload = { tree: { sha: 'base-tree' } };
+    else if (url.endsWith('/git/trees/base-tree?recursive=1')) payload = { truncated: false, tree: [{ path: 'src/app.js', type: 'blob', sha: 'old-blob' }] };
+    else if (url.endsWith('/git/blobs/old-blob')) payload = { encoding: 'base64', content: Buffer.from('old content').toString('base64') };
+    else if (url.endsWith('/git/trees')) payload = { sha: 'new-tree' };
+    else if (url.endsWith('/git/commits')) payload = { sha: 'new-commit', html_url: 'https://github.com/acme/nexus/commit/new-commit' };
+    else if (url.endsWith('/git/refs')) payload = { url: 'https://api.github.com/repos/acme/nexus/git/refs/heads/nexus/approved-proposal123' };
+    else throw new Error('Unexpected GitHub request: ' + url);
+    return { ok: true, status: 200, text: async () => JSON.stringify(payload) };
+  };
+  const result = await applyApprovedProposal({
+    id: 'proposal-123',
+    title: 'Update app',
+    status: 'approved_for_manual_application',
+    files: [{ path: 'src/app.js', oldContent: 'old content', content: 'new content' }]
+  }, {
+    NEXUS_GITHUB_TOKEN: 'test-token',
+    NEXUS_GITHUB_REPOSITORY: 'acme/nexus',
+    NEXUS_GITHUB_BASE_BRANCH: 'main'
+  }, fetchMock);
+  assert.equal(result.branch, 'nexus/approved-proposal123');
+  assert.equal(result.commitSha, 'new-commit');
+  assert.ok(calls.some(call => call.url.endsWith('/git/refs') && call.options.method === 'POST'));
+  const treeCall = calls.find(call => call.url.endsWith('/git/trees'));
+  assert.equal(JSON.parse(treeCall.options.body).tree[0].path, 'src/app.js');
+  assert.equal(calls.every(call => call.options.headers.Authorization === 'Bearer test-token'), true);
+});
+
+test('GitHub publisher refuses stale file proposals before creating a branch', async () => {
+  const calls = [];
+  const fetchMock = async url => {
+    calls.push(url);
+    let payload = {};
+    if (url.endsWith('/git/ref/heads/main')) payload = { object: { sha: 'base-sha' } };
+    else if (url.endsWith('/git/commits/base-sha')) payload = { tree: { sha: 'base-tree' } };
+    else if (url.endsWith('/git/trees/base-tree?recursive=1')) payload = { truncated: false, tree: [{ path: 'src/app.js', type: 'blob', sha: 'old-blob' }] };
+    else if (url.endsWith('/git/blobs/old-blob')) payload = { encoding: 'base64', content: Buffer.from('changed remotely').toString('base64') };
+    else throw new Error('Unexpected GitHub request: ' + url);
+    return { ok: true, status: 200, text: async () => JSON.stringify(payload) };
+  };
+  await assert.rejects(() => applyApprovedProposal({
+    id: 'proposal-456', status: 'approved_for_manual_application',
+    files: [{ path: 'src/app.js', oldContent: 'old content', content: 'proposed content' }]
+  }, { NEXUS_GITHUB_TOKEN: 'test-token', NEXUS_GITHUB_REPOSITORY: 'acme/nexus' }, fetchMock), /File changed since the proposal was generated/);
+  assert.equal(calls.some(url => url.endsWith('/git/refs')), false);
+});
+
+test('GitHub publisher refuses to run without server-side credentials', async () => {
+  await assert.rejects(() => applyApprovedProposal({
+    id: 'proposal-789', status: 'approved_for_manual_application',
+    files: [{ path: 'README.md', oldContent: null, content: '# NEXUS' }]
+  }, {}), error => error.status === 503);
 });
