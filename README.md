@@ -17,7 +17,7 @@ NEXUS is a human-led workspace for coordinating AI agents. The current milestone
 - Vite development proxy for `/api`
 - Provider readiness indicators based on server-side environment variables
 
-**Important:** chat messages, tasks, and approval decisions use the local API and persist in a JSON file. Server-side adapters for OpenAI, Anthropic, and Gemini are implemented, with editable server-persisted timeout, output-token, prompt-size, and per-provider requests-per-minute limits. Real model requests are disabled by default and require both a provider key and `NEXUS_ENABLE_PROVIDER_CALLS=true`. The browser never receives provider keys. Agent cards remain role placeholders; orchestration runs are still simulated until the provider execution flow is connected. Do not expose the API server to the public internet: it has no authentication and binds to `127.0.0.1` by default.
+**Important:** chat messages, tasks, and approval decisions use the local API and persist in a JSON file. Server-side adapters for OpenAI, Anthropic, and Gemini are implemented, with editable server-persisted timeout, output-token, prompt-size, and per-provider requests-per-minute limits. Real model requests are disabled by default and require both a provider key and `NEXUS_ENABLE_PROVIDER_CALLS=true`. The browser never receives provider keys. The live orchestrator now calls the four roles sequentially through the selected provider and queues each structured result for human approval. Developer output is a proposed change plan only; it does not edit files or GitHub. The older preview endpoint remains available for simulated planning. Do not expose the API server to the public internet: it has no authentication and binds to `127.0.0.1` by default.
 
 ## Run locally
 
@@ -48,6 +48,7 @@ The API listens on `127.0.0.1:8787` by default and stores local state in `data/s
 
 - `GET /api/health` — server status and provider configured/enabled flags (never returns secrets)
 - `POST /api/agents/execute` — run one role prompt through an explicitly enabled server-side provider
+- `POST /api/orchestrator/live-run` — sequentially run Architect, Developer, Reviewer, and Tester using the selected provider; each result enters the approval queue
 - `GET /api/settings/runtime` and `PUT /api/settings/runtime` — read and update persistent model limits
 - `GET /api/state` — current messages, tasks, approvals, and activity
 - `POST /api/messages` — add a shared-room message
