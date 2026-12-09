@@ -20,7 +20,9 @@ const initialState = {
     { id: 'task-ui', title: 'Создать интерфейс командного центра', desc: 'Мобильная панель, чаты, задачи и подтверждения.', status: 'done', priority: 'Высокий', owner: 'Developer', createdAt: new Date().toISOString() },
     { id: 'task-providers', title: 'Подготовить интеграцию моделей', desc: 'Серверные адаптеры провайдеров и безопасная конфигурация.', status: 'todo', priority: 'Средний', owner: 'Architect', createdAt: new Date().toISOString() }
   ],
-  approvals: [],
+  approvals: [
+    { id: 'approval-bootstrap', title: 'Подтвердить первый этап API', detail: 'Локальный API готов. Следующий этап — подключить интерфейс к постоянному хранилищу и проверить поток подтверждений.', agent: 'Architect', type: 'Изменение проекта', createdAt: new Date().toISOString() }
+  ],
   activity: [
     { id: randomUUID(), title: 'Локальное API-ядро подготовлено', detail: 'NEXUS server · initial setup', createdAt: new Date().toISOString() }
   ]
