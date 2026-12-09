@@ -1,4 +1,7 @@
 export const MODEL_CATALOG = [
+  { id: 'gpt-4.1-mini', provider: 'openai', label: 'GPT-4.1 mini', kind: 'paid-api', coding: 'Существующая интеграция OpenAI; API оплачивается отдельно.', free: false },
+  { id: 'claude-3-5-haiku-latest', provider: 'anthropic', label: 'Claude Haiku', kind: 'paid-api', coding: 'Существующая интеграция Anthropic; API оплачивается отдельно.', free: false },
+  { id: 'gemini-2.0-flash', provider: 'gemini', label: 'Gemini Flash', kind: 'provider-api', coding: 'Существующая интеграция Google; условия доступа зависят от аккаунта и региона.', free: false },
   { id: 'qwen2.5-coder:7b', provider: 'ollama', label: 'Qwen2.5-Coder 7B', kind: 'local', coding: 'Сильный локальный вариант для правок и объяснений; 7B в квантовании подходит для видеокарты с 12 ГБ VRAM.', free: true },
   { id: 'qwen2.5-coder:3b', provider: 'ollama', label: 'Qwen2.5-Coder 3B', kind: 'local', coding: 'Быстрее и легче, но заметно слабее на больших задачах.', free: true },
   { id: 'deepseek-coder:6.7b', provider: 'ollama', label: 'DeepSeek-Coder 6.7B', kind: 'local', coding: 'Альтернативная локальная модель для генерации и объяснения кода.', free: true },
