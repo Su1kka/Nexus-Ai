@@ -92,6 +92,11 @@ test('NEXUS Bridge rejects empty report summaries', async () => {
   assert.equal(response.status, 400);
 });
 
+test('NEXUS Bridge retry endpoint refuses to publish without GitHub configuration', async () => {
+  const response = await fetch(baseUrl + '/api/bridge/retry', { method: 'POST' });
+  assert.equal(response.status, 503);
+});
+
 test('Tester history endpoint is available and reports no active run initially', async () => {
   const response = await fetch(baseUrl + '/api/test-runs');
   const data = await response.json();
