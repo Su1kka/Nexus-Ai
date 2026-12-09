@@ -160,7 +160,7 @@ const server = createServer(async (req, res) => {
       if (testRun.status !== 'failed') return send(res, 409, { error: 'Only failed test runs can be sent to Developer.' });
       const body = await readBody(req);
       const provider = cleanText(body.provider, 20).toLowerCase();
-      if (!['openai', 'anthropic', 'gemini', 'groq', 'openrouter', 'ollama'].includes(provider)) return send(res, 400, { error: 'Choose a supported AI provider.' });
+      if (!['openai', 'anthropic', 'gemini', 'groq', 'openrouter', 'cerebras', 'mistral', 'together', 'sambanova', 'ollama'].includes(provider)) return send(res, 400, { error: 'Choose a supported AI provider.' });
       try {
         const { validateAgentResult, validateFileChanges } = await import('./agent-contracts.mjs');
         const snapshot = await readWorkspaceSnapshot(ROOT, { maxFiles: 80, maxTotalChars: 18000, maxFileChars: 5000 });
@@ -371,7 +371,7 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       const objective = cleanText(body.objective, 2000);
       const brain = cleanText(body.brain, 40);
-      const provider = ({ ChatGPT: 'openai', Claude: 'anthropic', Gemini: 'gemini', Groq: 'groq', OpenRouter: 'openrouter', 'Ollama (локально)': 'ollama' })[brain];
+      const provider = ({ ChatGPT: 'openai', Claude: 'anthropic', Gemini: 'gemini', Groq: 'groq', OpenRouter: 'openrouter', Cerebras: 'cerebras', Mistral: 'mistral', 'Together AI': 'together', SambaNova: 'sambanova', 'Ollama (локально)': 'ollama' })[brain];
       if (!objective) return send(res, 400, { error: 'Objective is required.' });
       if (!provider) return send(res, 400, { error: 'Выбери поддерживаемого провайдера или локальный Ollama.' });
       const { createPlan } = await import('./orchestrator.mjs');
