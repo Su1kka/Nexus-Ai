@@ -24,6 +24,7 @@ const initialState = {
     { id: 'approval-bootstrap', title: 'Подтвердить первый этап API', detail: 'Локальный API готов. Следующий этап — подключить интерфейс к постоянному хранилищу и проверить поток подтверждений.', agent: 'Architect', type: 'Изменение проекта', createdAt: new Date().toISOString() }
   ],
   orchestratorRuns: [],
+  projectContext: [],
   activity: [
     { id: randomUUID(), title: 'Локальное API-ядро подготовлено', detail: 'NEXUS server · initial setup', createdAt: new Date().toISOString() }
   ]
@@ -113,6 +114,51 @@ const server = createServer(async (req, res) => {
     if (method === 'GET' && url.pathname === '/api/orchestrator/runs') {
       return send(res, 200, { runs: state.orchestratorRuns || [] });
     }
+
+    const runMatch = url.pathname.match(/^\/api\/orchestrator\/runs\/([^/]+)$/);
+    if (method === 'GET' && runMatch) {
+      const run = (state.orchestratorRuns || []).find(item => item.id === decodeURIComponent(runMatch[1]));
+      return run ? send(res, 200, { run }) : send(res, 404, { error: 'Run not found.' });
+    }
+
+    if (method === 'POST' && url.pathname === '/api/orchestrator/context') {
+      const body = await readBody(req);
+      const content = cleanText(body.content, 4000);
+      if (!content) return send(res, 400, { error: 'Context content is required.' });
+      const entry = { id: randomUUID(), content, source: cleanText(body.source, 80) || 'Руководитель', createdAt: new Date().toISOString() };
+      state.projectContext = [entry, ...(state.projectContext || [])].slice(0, 100);
+      addActivity('Обновлён общий контекст проекта', entry.source);
+      await persist();
+      return send(res, 201, { entry, context: state.projectContext });
+    }
+
+    const submitStepMatch = url.pathname.match(/^\/api\/orchestrator\/runs\/([^/]+)\/steps\/([^/]+)\/submit$/);
+    if (method === 'POST' && submitStepMatch) {
+      const runId = decodeURIComponent(submitStepMatch[1]);
+      const stepId = decodeURIComponent(submitStepMatch[2]);
+      const run = (state.orchestratorRuns || []).find(item => item.id === runId);
+      if (!run) return send(res, 404, { error: 'Run not found.' });
+      const step = run.steps.find(item => item.id === stepId);
+      if (!step) return send(res, 404, { error: 'Step not found.' });
+      if (step.status === 'waiting_approval' || step.status === 'approved') return send(res, 409, { error: 'Step already submitted or approved.' });
+      const body = await readBody(req);
+      const summary = cleanText(body.summary, 2000);
+      if (!summary) return send(res, 400, { error: 'A result summary is required.' });
+      const approval = {
+        id: randomUUID(), title: cleanText(body.title, 180) || `Проверить результат: ${step.title}`,
+        detail: summary, agent: step.agent, type: 'Результат этапа оркестрации',
+        runId, stepId, createdAt: new Date().toISOString()
+      };
+      state.approvals.unshift(approval);
+      step.status = 'waiting_approval';
+      step.result = summary;
+      step.approvalId = approval.id;
+      run.status = 'waiting_approval';
+      addActivity('Результат агента отправлен на подтверждение', step.title);
+      await persist();
+      return send(res, 201, { approval, run, state });
+    }
+
 
     if (method === 'POST' && url.pathname === '/api/orchestrator/plan') {
       const body = await readBody(req);
@@ -210,6 +256,15 @@ const server = createServer(async (req, res) => {
       const index = state.approvals.findIndex(item => item.id === id);
       if (index < 0) return send(res, 404, { error: 'Approval not found.' });
       const [approval] = state.approvals.splice(index, 1);
+      if (approval.runId && approval.stepId) {
+        const run = (state.orchestratorRuns || []).find(item => item.id === approval.runId);
+        const step = run?.steps.find(item => item.id === approval.stepId);
+        if (step) {
+          step.status = body.decision === 'approved' ? 'approved' : 'revision_requested';
+          step.reviewedAt = new Date().toISOString();
+          if (run) run.status = run.steps.every(item => item.status === 'approved') ? 'completed' : 'in_progress';
+        }
+      }
       addActivity(body.decision === 'approved' ? 'Подтверждение одобрено' : 'Подтверждение отклонено', approval.title);
       if (body.decision === 'approved') {
         state.tasks.unshift({
