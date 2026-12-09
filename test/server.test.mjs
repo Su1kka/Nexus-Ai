@@ -465,5 +465,5 @@ test('Tester exposes only a fixed, shell-free project check plan', () => {
   assert.ok(plan.some(step => step.args[0] === 'node_modules/vite/bin/vite.js'));
   assert.equal(plan.every(step => Array.isArray(step.args) && step.args.every(arg => typeof arg === 'string')), true);
   assert.equal(plan.some(step => step.args.includes('sh') || step.args.includes('bash') || step.args.includes('-c')), false);
-  assert.equal(plan.length, 10);
+  assert.equal(plan.length, 11);
 });
