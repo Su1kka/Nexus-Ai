@@ -124,3 +124,60 @@ test('orchestrator run is marked simulated and creates role tasks', async () => 
   const historyData = await history.json();
   assert.ok(historyData.runs.some(run => run.id === data.run.id));
 });
+
+
+test('shared project context is saved and returned', async () => {
+  const response = await fetch(baseUrl + '/api/orchestrator/context', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ content: 'Use small modules and keep approvals manual.', source: 'Руководитель' })
+  });
+  assert.equal(response.status, 201);
+  const data = await response.json();
+  assert.equal(data.entry.content, 'Use small modules and keep approvals manual.');
+  assert.ok(data.context.some(item => item.id === data.entry.id));
+});
+
+test('agent result must satisfy its role contract and wait for human approval', async () => {
+  const runResponse = await fetch(baseUrl + '/api/orchestrator/run', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ objective: 'Проверить workflow', brain: 'Ручной режим' })
+  });
+  const { run } = await runResponse.json();
+
+  const invalid = await fetch(baseUrl + `/api/orchestrator/runs/${run.id}/steps/architecture/submit`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ summary: 'План готов', result: { plan: ['step'] } })
+  });
+  assert.equal(invalid.status, 400);
+
+  const submitted = await fetch(baseUrl + `/api/orchestrator/runs/${run.id}/steps/architecture/submit`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      summary: 'Архитектурный план подготовлен.',
+      result: {
+        assumptions: ['Локальный режим пока сохраняется'],
+        plan: ['Определить модули', 'Добавить проверки'],
+        risks: ['Нет реальных вызовов моделей'],
+        acceptanceCriteria: ['Тесты проходят']
+      }
+    })
+  });
+  assert.equal(submitted.status, 201);
+  const submission = await submitted.json();
+  assert.equal(submission.run.status, 'waiting_approval');
+  assert.equal(submission.run.steps[0].status, 'waiting_approval');
+
+  const decision = await fetch(baseUrl + '/api/approvals/' + submission.approval.id + '/decision', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ decision: 'approved' })
+  });
+  assert.equal(decision.status, 200);
+  const result = await decision.json();
+  const updatedRun = result.state.orchestratorRuns.find(item => item.id === run.id);
+  assert.equal(updatedRun.steps[0].status, 'approved');
+});
