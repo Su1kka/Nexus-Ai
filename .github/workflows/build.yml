@@ -26,6 +26,8 @@ jobs:
         run: |
           node --check server/index.mjs
           node --check server/test-runner.mjs
+          node --check server/providers.mjs
+          node --check server/model-catalog.mjs
           node --check server/workspace.mjs
           node --check server/github-apply.mjs
           node --check scripts/dev.mjs
