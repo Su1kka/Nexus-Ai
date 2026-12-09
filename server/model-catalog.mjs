@@ -1,0 +1,15 @@
+export const MODEL_CATALOG = [
+  { id: 'qwen2.5-coder:7b', provider: 'ollama', label: 'Qwen2.5-Coder 7B', kind: 'local', coding: 'Сильный локальный вариант для правок и объяснений; 7B в квантовании подходит для видеокарты с 12 ГБ VRAM.', free: true },
+  { id: 'qwen2.5-coder:3b', provider: 'ollama', label: 'Qwen2.5-Coder 3B', kind: 'local', coding: 'Быстрее и легче, но заметно слабее на больших задачах.', free: true },
+  { id: 'deepseek-coder:6.7b', provider: 'ollama', label: 'DeepSeek-Coder 6.7B', kind: 'local', coding: 'Альтернативная локальная модель для генерации и объяснения кода.', free: true },
+  { id: 'openai/gpt-oss-120b', provider: 'groq', label: 'GPT-OSS 120B · Groq', kind: 'cloud-free-tier', coding: 'Большая модель с сильными рассуждениями; доступность зависит от бесплатных лимитов провайдера.', free: true },
+  { id: 'qwen/qwen3.8-27b', provider: 'groq', label: 'Qwen3.8 27B · Groq', kind: 'cloud-free-tier', coding: 'Кодинг, структурированные ответы и агентные задачи; проверяй текущие лимиты.', free: true },
+  { id: 'openai/gpt-oss-20b', provider: 'groq', label: 'GPT-OSS 20B · Groq', kind: 'cloud-free-tier', coding: 'Быстрее и легче 120B, подходит для небольших задач.', free: true },
+  { id: 'openrouter/free', provider: 'openrouter', label: 'OpenRouter Free Router', kind: 'dynamic-free', coding: 'Выбирает доступную бесплатную модель автоматически; конкретная модель может меняться.', free: true },
+  { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', provider: 'openrouter', label: 'Nemotron 3 Ultra · OpenRouter', kind: 'dynamic-free', coding: 'Крупная модель из бесплатного каталога; доступность зависит от текущих предложений.', free: true },
+  { id: 'google/gemma-4-31b-it:free', provider: 'openrouter', label: 'Gemma 4 31B · OpenRouter', kind: 'dynamic-free', coding: 'Открытая модель общего назначения с возможностями работы с кодом.', free: true }
+];
+
+export function getModelCatalog() {
+  return MODEL_CATALOG.map(model => ({ ...model }));
+}
