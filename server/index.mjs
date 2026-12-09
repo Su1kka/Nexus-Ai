@@ -149,11 +149,11 @@ const server = createServer(async (req, res) => {
         const { validateAgentResult, validateFileChanges } = await import('./agent-contracts.mjs');
         const snapshot = await readWorkspaceSnapshot(ROOT, { maxFiles: 80, maxTotalChars: 18000, maxFileChars: 5000 });
         const failedSteps = testRun.steps.filter(step => !step.ok);
-        const failureReport = failedSteps.map(step => step.label + '\\n' + (step.error || '') + '\\n' + step.output).join('\\n\\n').slice(0, 14000);
-        const repositoryContext = snapshot.files.map(file => 'FILE ' + file.path + (file.truncated ? ' [TRUNCATED]' : '') + '\\n' + file.content).join('\\n\\n').slice(0, 16000);
-        const prompt = 'Ты Developer в NEXUS. Найди причины ошибок тестирования и предложи исправления.\\n\\nОТЧЁТ TESTER:\\n' + failureReport + '\\n\\nСНИМОК РЕПОЗИТОРИЯ:\\n' + repositoryContext + '\\n\\nВерни только JSON с полями changeSummary (string), files (array), implementationNotes (array), fileChanges (array максимум 5 объектов {path, content}). В fileChanges передавай полное итоговое содержимое файлов. Не заявляй, что запускал тесты или применил изменения. Не предлагай изменения, если контекста недостаточно.';
+        const failureReport = failedSteps.map(step => step.label + '\n' + (step.error || '') + '\n' + step.output).join('\n\n').slice(0, 9000);
+        const repositoryContext = snapshot.files.map(file => 'FILE ' + file.path + (file.truncated ? ' [TRUNCATED]' : '') + '\n' + file.content).join('\n\n').slice(0, 6000);
+        const prompt = 'Ты Developer в NEXUS. Найди причины ошибок тестирования и предложи исправления.\n\nОТЧЁТ TESTER:\n' + failureReport + '\n\nСНИМОК РЕПОЗИТОРИЯ:\n' + repositoryContext + '\n\nВерни только JSON с полями changeSummary (string), files (array), implementationNotes (array), fileChanges (array максимум 5 объектов {path, content}). В fileChanges передавай полное итоговое содержимое файлов. Не заявляй, что запускал тесты или применил изменения. Не предлагай изменения, если контекста недостаточно.';
         const generated = await generateWithProvider({ provider, system: 'Ты Developer. Исправляй только ошибки, подтверждённые отчётом. Ответ — валидный JSON без markdown fences.', messages: [{ role: 'user', content: prompt }], settings: state.runtimeSettings || DEFAULT_RUNTIME_SETTINGS });
-        let structured;
+        try { structured = JSON.parse(generated.text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '')); }
         try { structured = JSON.parse(generated.text.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '')); }
         catch { return send(res, 422, { error: 'Developer вернул невалидный JSON. Повтори запрос после корректировки.' }); }
         const validation = validateAgentResult('Developer', structured);
