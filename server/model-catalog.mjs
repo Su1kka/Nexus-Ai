@@ -1,4 +1,6 @@
 export const MODEL_CATALOG = [
+  { id: 'qwen3.5:9b', provider: 'ollama', label: 'Qwen3.5 9B · локально', kind: 'local', coding: 'Более новая универсальная модель с сильными возможностями кодинга; Q4 около 6.6–7.6 ГБ, разумный первый выбор для GPU 12 ГБ.', free: true },
+  { id: 'qwen3.5:4b', provider: 'ollama', label: 'Qwen3.5 4B · локально', kind: 'local', coding: 'Облегчённая локальная версия для более быстрой работы.', free: true },
   { id: 'gpt-4.1-mini', provider: 'openai', label: 'GPT-4.1 mini', kind: 'paid-api', coding: 'Существующая интеграция OpenAI; API оплачивается отдельно.', free: false },
   { id: 'claude-3-5-haiku-latest', provider: 'anthropic', label: 'Claude Haiku', kind: 'paid-api', coding: 'Существующая интеграция Anthropic; API оплачивается отдельно.', free: false },
   { id: 'gemini-2.0-flash', provider: 'gemini', label: 'Gemini Flash', kind: 'provider-api', coding: 'Существующая интеграция Google; условия доступа зависят от аккаунта и региона.', free: false },
