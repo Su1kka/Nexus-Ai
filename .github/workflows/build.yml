@@ -26,5 +26,7 @@ jobs:
           node --check server/index.mjs
           node --check scripts/dev.mjs
           node --check vite.config.js
+      - name: Run API tests
+        run: npm test
       - name: Build frontend
         run: npm run build
