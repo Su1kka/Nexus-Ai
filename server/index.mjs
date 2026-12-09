@@ -491,7 +491,7 @@ const server = createServer(async (req, res) => {
         for (const step of plan.steps) {
           const agent = step.agent;
           const prior = previous.map(item => item.agent + ' result: ' + JSON.stringify(item.result)).join('\n\n');
-          const repoContext = ['Developer', 'Reviewer', 'Tester'].includes(agent) ? '\n\nСнимок репозитория (только чтение; фактическое содержимое файлов):\n' + repositoryContext : '';
+          const repoContext = ['Developer', 'ProductAnalyst', 'Reviewer', 'Tester'].includes(agent) ? '\n\nСнимок репозитория (только чтение; фактическое содержимое файлов):\n' + repositoryContext : '';
           const prompt = 'Цель проекта: ' + objective + '\n\nОбщий контекст руководителя: ' + JSON.stringify(run.contextSnapshot) + '\n\nПредыдущие результаты команды:\n' + (prior || 'Пока нет.') + repoContext + '\n\n' + instructions[agent] + '\n\nОбязательные поля: ' + AGENT_CONTRACTS[agent].required.join(', ') + '. Не добавляй markdown fences.';
           const assignment = roleModels[agent];
           const generated = await generateWithProvider({ provider: assignment.provider, model: assignment.model, system: 'Ты агент ' + agent + ' в NEXUS. Не выдумывай доступ к файлам, запуск команд или выполненные действия. Отвечай валидным JSON.', messages: [{ role: 'user', content: prompt }], settings: state.runtimeSettings || DEFAULT_RUNTIME_SETTINGS });
