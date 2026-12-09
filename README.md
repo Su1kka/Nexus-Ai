@@ -146,6 +146,28 @@ When NEXUS runs on a remote cloud server, the local Ollama adapter points to tha
 NEXUS also includes OpenAI-compatible server-side adapters for Cerebras, Mistral, Together AI, SambaNova, DeepSeek, Alibaba Cloud Qwen and NVIDIA NIM. The curated catalog includes Cerebras GPT-OSS/Qwen entries, Mistral models, Together GPT-OSS, SambaNova GLM/GPT-OSS, DeepSeek Flash/V4 Pro, Qwen Plus/Max and NVIDIA NIM hosted models. These are **not marked as permanently free**: provider trials, credits, model availability and pricing vary by account and can change. Configure credentials only in the backend environment: `DEEPSEEK_API_KEY`, `DASHSCOPE_API_KEY` and `NVIDIA_API_KEY` for the new adapters. Provider calls remain disabled unless `NEXUS_ENABLE_PROVIDER_CALLS=true`; NEXUS does not automatically fall back to a paid provider.
 
 
+
+## NEXUS Bridge: agent reports for the ChatGPT supervisor
+
+NEXUS can publish structured agent and test reports into a dedicated GitHub inbox branch. This gives the ChatGPT GitHub connection a durable place to read completed work, diffs summaries, test outcomes, failures, and review requests without exposing provider keys.
+
+Configure these server-only Render environment variables:
+
+- `NEXUS_GITHUB_TOKEN`: fine-grained GitHub token with **Contents: Read and write** permission for this repository. No provider/API key is needed.
+- `NEXUS_GITHUB_REPOSITORY`: `Su1kka/Nexus-Ai`.
+- `NEXUS_BRIDGE_BRANCH`: optional; defaults to `nexus-bridge-inbox`.
+- `NEXUS_BRIDGE_BASE_BRANCH`: optional; defaults to `nexus-initial-build`.
+
+The bridge creates its own inbox branch on first use and writes reports under `nexus-bridge/inbox/`. It does not write reports to the Render deployment branch, does not modify `main`, and does not execute agent-provided shell commands. Keep the GitHub token in Render Environment only; never paste it into chat or commit it.
+
+Authenticated API:
+- `GET /api/bridge/status` — connection state and inbox counters, without secrets.
+- `GET /api/bridge/reports` — recent local report history.
+- `POST /api/bridge/reports` — submit a structured report.
+- Completed/failed test runs, individual model calls, and live orchestrator runs are automatically recorded. If GitHub is not configured or unavailable, reports remain in the local inbox and are marked as not published.
+
+**Important integration boundary:** GitHub is a durable handoff channel, not a way to inject unsolicited messages into an already-open ChatGPT conversation. The supervisor can read the inbox through its connected GitHub tools when the conversation is active and asked to check NEXUS; automatic wake-up of this exact chat is not supported by this bridge.
+
 ## Private web deployment (Render)
 
 The Node server serves both the built Vite app and the API from the same origin. The hosted app requires owner authentication; production startup refuses to run unless both secrets are configured.
