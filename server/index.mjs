@@ -12,6 +12,7 @@ const PORT = Number(process.env.NEXUS_PORT || 8787);
 const MAX_BODY = 64 * 1024;
 const { getProviderStatus, generateWithProvider } = await import('./providers.mjs');
 const { DEFAULT_RUNTIME_SETTINGS, normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
+const { readWorkspaceSnapshot } = await import('./workspace.mjs');
 
 const initialState = {
   messages: [
@@ -142,6 +143,10 @@ const server = createServer(async (req, res) => {
     }
 
     if (method === 'GET' && url.pathname === '/api/workspace/proposals') {
+    if (method === 'GET' && url.pathname === '/api/workspace/snapshot') {
+      const snapshot = await readWorkspaceSnapshot(ROOT);
+      return send(res, 200, snapshot);
+    }
       return send(res, 200, { proposals: state.workspaceProposals || [] });
     }
 
@@ -259,11 +264,13 @@ const server = createServer(async (req, res) => {
       const { createPlan } = await import('./orchestrator.mjs');
       const { validateAgentResult, AGENT_CONTRACTS, validateFileChanges } = await import('./agent-contracts.mjs');
       const plan = createPlan(objective, brain);
+      const workspaceSnapshot = await readWorkspaceSnapshot(ROOT, { maxFiles: 100, maxTotalChars: 24000, maxFileChars: 8000 });
       const run = { id: plan.id, objective, brain, provider, mode: 'live-provider', status: 'in_progress', createdAt: new Date().toISOString(), contextSnapshot: (state.projectContext || []).map(item => ({ content: item.content, source: item.source, createdAt: item.createdAt })), steps: [] };
       const previous = [];
+      const repositoryContext = workspaceSnapshot.files.map(file => 'FILE ' + file.path + (file.truncated ? ' [TRUNCATED]' : '') + '\n' + file.content).join('\n\n');
       const instructions = {
         Architect: 'Составь архитектурный план. Верни только JSON с полями assumptions (array), plan (array), risks (array), acceptanceCriteria (array).',
-        Developer: 'На основе архитектурного плана составь конкретное предложение реализации. У тебя нет исходников репозитория: НЕ выдумывай существующее содержимое и НЕ утверждай, что менял файлы. Верни JSON с полями changeSummary (string), files (array), implementationNotes (array), fileChanges (optional array максимум 5 объектов {path, content}). Заполняй fileChanges ТОЛЬКО если можешь дать полный самостоятельный текст новых файлов; не предлагай замену существующих файлов без их исходников. Разрешены только пути src/, server/, test/ и README.md. Если не уверен — верни пустой массив.',
+        Developer: 'Используй предоставленный снимок репозитория. Предлагай полные новые версии файлов, которые действительно нужно изменить, сохраняя существующую функциональность. Не заявляй, что применил изменения. Верни JSON с полями changeSummary (string), files (array), implementationNotes (array), fileChanges (optional array максимум 5 объектов {path, content}). fileChanges должны содержать полный итоговый текст каждого изменяемого файла. Если контекста недостаточно, перечисли недостающие файлы и не выдумывай их содержимое.',
         Reviewer: 'Независимо проверь предложенный план и реализацию. Верни только JSON с полями findings (array), blockingIssues (array), recommendation (string).',
         Tester: 'Составь план проверок. Ты не запускал тесты и не имеешь доступа к репозиторию. Явно укажи это в result. Верни только JSON с полями testPlan (array), checks (array), result (string).'
       };
@@ -271,7 +278,8 @@ const server = createServer(async (req, res) => {
         for (const step of plan.steps) {
           const agent = step.agent;
           const prior = previous.map(item => agent + ' context: ' + JSON.stringify(item)).join('\n\n');
-          const prompt = 'Цель проекта: ' + objective + '\n\nОбщий контекст руководителя: ' + JSON.stringify(run.contextSnapshot) + '\n\nПредыдущие результаты команды:\n' + (prior || 'Пока нет.') + '\n\n' + instructions[agent] + '\n\nОбязательные поля: ' + AGENT_CONTRACTS[agent].required.join(', ') + '. Не добавляй markdown fences.';
+          const repoContext = ['Developer', 'Reviewer', 'Tester'].includes(agent) ? '\n\nСнимок репозитория (только чтение; фактическое содержимое файлов):\n' + repositoryContext : '';
+          const prompt = 'Цель проекта: ' + objective + '\n\nОбщий контекст руководителя: ' + JSON.stringify(run.contextSnapshot) + '\n\nПредыдущие результаты команды:\n' + (prior || 'Пока нет.') + repoContext + '\n\n' + instructions[agent] + '\n\nОбязательные поля: ' + AGENT_CONTRACTS[agent].required.join(', ') + '. Не добавляй markdown fences.';
           const generated = await generateWithProvider({ provider, system: 'Ты агент ' + agent + ' в NEXUS. Не выдумывай доступ к файлам, запуск команд или выполненные действия. Отвечай валидным JSON.', messages: [{ role: 'user', content: prompt }], settings: state.runtimeSettings || DEFAULT_RUNTIME_SETTINGS });
           let structured;
           try { structured = JSON.parse(generated.text.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '')); }
