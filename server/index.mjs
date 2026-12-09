@@ -349,7 +349,7 @@ const server = createServer(async (req, res) => {
         if (step) {
           step.status = body.decision === 'approved' ? 'approved' : 'revision_requested';
           step.reviewedAt = new Date().toISOString();
-          if (run) run.status = run.steps.every(item => item.status === 'approved') ? 'completed' : 'in_progress';
+          if (run) run.status = run.steps.every(item => item.status === 'approved') ? 'completed' : run.steps.some(item => item.status === 'waiting_approval') ? 'waiting_approval' : 'in_progress';
         }
       }
       addActivity(body.decision === 'approved' ? 'Подтверждение одобрено' : 'Подтверждение отклонено', approval.title);
