@@ -141,7 +141,7 @@ export async function applyApprovedProposal(proposal, env = process.env, fetchIm
     baseSha,
     branch,
     commitSha: createdCommit.sha,
-    branchUrl: createdRef.url || 'https://github.com/' + repository.owner + '/' + repository.repo + '/tree/' + branch,
+    branchUrl: 'https://github.com/' + repository.owner + '/' + repository.repo + '/tree/' + branch,
     commitUrl: createdCommit.html_url || null
   };
 }
