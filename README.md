@@ -8,7 +8,7 @@ NEXUS is a human-led workspace for coordinating AI agents. The current milestone
 - Overview dashboard and agent role cards
 - Agent roster: Architect, Developer, Reviewer, Tester
 - Shared demo chat, task list, approval queue, and activity log
-- Model selector (ChatGPT / Claude / Gemini / manual mode)
+- Model selector (OpenAI / Claude / Gemini / Groq / OpenRouter / local Ollama / manual mode)
 
 ### Local API foundation
 - Node.js HTTP server with health and state endpoints
