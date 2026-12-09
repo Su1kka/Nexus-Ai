@@ -23,6 +23,7 @@ const initialState = {
   approvals: [
     { id: 'approval-bootstrap', title: 'Подтвердить первый этап API', detail: 'Локальный API готов. Следующий этап — подключить интерфейс к постоянному хранилищу и проверить поток подтверждений.', agent: 'Architect', type: 'Изменение проекта', createdAt: new Date().toISOString() }
   ],
+  orchestratorRuns: [],
   activity: [
     { id: randomUUID(), title: 'Локальное API-ядро подготовлено', detail: 'NEXUS server · initial setup', createdAt: new Date().toISOString() }
   ]
@@ -108,6 +109,42 @@ const server = createServer(async (req, res) => {
     if (method === 'GET' && url.pathname === '/api/state') {
       return send(res, 200, state);
     }
+
+    if (method === 'GET' && url.pathname === '/api/orchestrator/runs') {
+      return send(res, 200, { runs: state.orchestratorRuns || [] });
+    }
+
+    if (method === 'POST' && url.pathname === '/api/orchestrator/plan') {
+      const body = await readBody(req);
+      const objective = cleanText(body.objective, 2000);
+      const brain = cleanText(body.brain, 40) || 'Ручной режим';
+      if (!objective) return send(res, 400, { error: 'Objective is required.' });
+      const { createPlan } = await import('./orchestrator.mjs');
+      const plan = createPlan(objective, brain);
+      addActivity('План оркестрации подготовлен', objective.slice(0, 120));
+      await persist();
+      return send(res, 200, { plan, mode: 'preview-only' });
+    }
+
+    if (method === 'POST' && url.pathname === '/api/orchestrator/run') {
+      const body = await readBody(req);
+      const objective = cleanText(body.objective, 2000);
+      const brain = cleanText(body.brain, 40) || 'Ручной режим';
+      if (!objective) return send(res, 400, { error: 'Objective is required.' });
+      const { createRun } = await import('./orchestrator.mjs');
+      const run = createRun(objective, brain);
+      state.orchestratorRuns = [run, ...(state.orchestratorRuns || [])].slice(0, 50);
+      for (const step of run.steps) {
+        state.tasks.unshift({
+          id: randomUUID(), title: step.title, desc: step.description,
+          status: 'todo', priority: 'Средний', owner: step.agent, createdAt: run.createdAt
+        });
+      }
+      addActivity('Создан симулированный запуск команды', objective.slice(0, 120));
+      await persist();
+      return send(res, 201, { run, state });
+    }
+
 
     if (method === 'POST' && url.pathname === '/api/messages') {
       const body = await readBody(req);
