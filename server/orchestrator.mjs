@@ -24,7 +24,7 @@ export function createPlan(objective, brain = 'Ручной режим') {
   };
 }
 
-export function createRun(objective, brain = 'Ручной режим') {
+export function createRun(objective, brain = 'Ручной режим', context = []) {
   const plan = createPlan(objective, brain);
   const now = new Date().toISOString();
   return {
@@ -35,6 +35,7 @@ export function createRun(objective, brain = 'Ручной режим') {
     status: 'preview',
     createdAt: now,
     explanation: 'Симуляция маршрутизации по ролям. Внешние модели и инструменты не запускались; файлы и GitHub не изменялись.',
+    contextSnapshot: context.map(item => ({ content: item.content, source: item.source, createdAt: item.createdAt })),
     steps: plan.steps.map(step => ({ ...step, status: 'queued' }))
   };
 }
