@@ -125,10 +125,13 @@ GitHub Actions also runs on `nexus/**` proposal branches, so a published proposa
 
 NEXUS includes a curated catalog of coding-capable models and three additional adapters:
 
-- **Ollama (local):** Qwen2.5-Coder 7B / 3B and DeepSeek-Coder 6.7B. Runs on the user's own computer; no hosted model key is needed. A 7B quantized model is the first local option to try on a 12 GB GPU. Ollama itself must be installed and running.
+- **Ollama (local):** Qwen3.5 9B / 4B, Qwen2.5-Coder 7B / 3B and DeepSeek-Coder 6.7B. Runs on the machine hosting the NEXUS backend; no hosted model key is needed. Qwen3.5 9B Q4 is about 6.6–7.6 GB on the Ollama library, making it a practical first choice for a 12 GB GPU. Ollama itself must be installed and running.
 - **Groq:** OpenAI-compatible API adapter with GPT-OSS 120B, GPT-OSS 20B and Qwen 3.8 27B entries. Actual free-tier limits and model availability are controlled by Groq and can change.
 - **OpenRouter:** OpenAI-compatible API adapter with its dynamic free router and selected free model IDs. The free catalog changes frequently; a model can be unavailable even if it remains in the saved catalog.
 
 The model catalog is exposed at `GET /api/models/catalog`. Provider credentials stay in server environment variables: `GROQ_API_KEY` and `OPENROUTER_API_KEY`. Local Ollama uses `NEXUS_OLLAMA_BASE_URL` and does not require a key. All model calls remain disabled unless `NEXUS_ENABLE_PROVIDER_CALLS=true`.
 
 **Free does not mean unlimited or guaranteed:** cloud providers apply their own rate limits and eligibility rules. NEXUS labels free-tier options as changeable and does not silently switch to paid models. Do not send private source code, passwords, tokens, or personal data to a hosted provider unless its data-use terms are understood. The local Ollama route is the privacy-first option.
+
+
+When NEXUS runs on a remote cloud server, the local Ollama adapter points to that server's loopback interface, not the user's PC. Use the local adapter only when the NEXUS backend and Ollama are running on the same machine; do not expose an unauthenticated local service to the public internet.
