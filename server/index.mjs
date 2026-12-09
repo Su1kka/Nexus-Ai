@@ -69,6 +69,7 @@ const initialState = {
   workspaceProposals: [],
   testRuns: [],
   projectContext: [],
+  agentModels: {},
   runtimeSettings: { ...DEFAULT_RUNTIME_SETTINGS },
   activity: [
     { id: randomUUID(), title: 'Локальное API-ядро подготовлено', detail: 'NEXUS server · initial setup', createdAt: new Date().toISOString() }
@@ -378,6 +379,28 @@ const server = createServer(async (req, res) => {
       return send(res, 200, state);
     }
 
+    if (method === 'PUT' && url.pathname === '/api/settings/agents') {
+      const body = await readBody(req);
+      const input = body.agentModels && typeof body.agentModels === 'object' && !Array.isArray(body.agentModels) ? body.agentModels : {};
+      const allowedRoles = ['Architect', 'ProductAnalyst', 'Developer', 'Reviewer', 'Tester'];
+      const allowedProviders = Object.keys(getProviderStatus());
+      const normalized = {};
+      for (const role of allowedRoles) {
+        const item = input[role];
+        if (!item || typeof item !== 'object') continue;
+        const provider = cleanText(item.provider, 30).toLowerCase();
+        const model = cleanText(item.model, 140);
+        if (!allowedProviders.includes(provider) || !/^[a-zA-Z0-9._:/-]{1,140}$/.test(model)) {
+          return send(res, 400, { error: 'Invalid provider or model for role ' + role + '.' });
+        }
+        normalized[role] = { provider, model };
+      }
+      state.agentModels = normalized;
+      addActivity('Сохранены индивидуальные модели команды', allowedRoles.filter(role => normalized[role]).length + ' ролей');
+      await persist();
+      return send(res, 200, { agentModels: state.agentModels });
+    }
+
     if (method === 'GET' && url.pathname === '/api/orchestrator/runs') {
       return send(res, 200, { runs: state.orchestratorRuns || [] });
     }
@@ -443,22 +466,35 @@ const server = createServer(async (req, res) => {
       const plan = createPlan(objective, brain);
       const workspaceSnapshot = await readWorkspaceSnapshot(ROOT, { maxFiles: 100, maxTotalChars: 24000, maxFileChars: 8000 });
       const selectedModel = cleanText(body.model, 140);
-      const run = { id: plan.id, objective, brain, provider, model: selectedModel || null, mode: 'live-provider', status: 'in_progress', createdAt: new Date().toISOString(), contextSnapshot: (state.projectContext || []).map(item => ({ content: item.content, source: item.source, createdAt: item.createdAt })), steps: [] };
+      const roleModelsInput = body.roleModels && typeof body.roleModels === 'object' && !Array.isArray(body.roleModels) ? body.roleModels : (state.agentModels || {});
+      const allowedProviders = Object.keys(getProviderStatus());
+      const roleModels = {};
+      for (const role of ['Architect', 'ProductAnalyst', 'Developer', 'Reviewer', 'Tester']) {
+        const config = roleModelsInput[role] || {};
+        const roleProvider = cleanText(config.provider, 30).toLowerCase() || provider;
+        const roleModel = cleanText(config.model, 140) || selectedModel;
+        if (!allowedProviders.includes(roleProvider)) return send(res, 400, { error: 'Unsupported provider for role ' + role + '.' });
+        if (roleModel && !/^[a-zA-Z0-9._:/-]{1,140}$/.test(roleModel)) return send(res, 400, { error: 'Invalid model for role ' + role + '.' });
+        roleModels[role] = { provider: roleProvider, model: roleModel || getProviderStatus()[roleProvider].defaultModel };
+      }
+      const run = { id: plan.id, objective, brain, provider, model: selectedModel || null, roleModels, mode: 'live-provider', status: 'in_progress', createdAt: new Date().toISOString(), contextSnapshot: (state.projectContext || []).map(item => ({ content: item.content, source: item.source, createdAt: item.createdAt })), steps: [] };
       const previous = [];
       const repositoryContext = workspaceSnapshot.files.map(file => 'FILE ' + file.path + (file.truncated ? ' [TRUNCATED]' : '') + '\n' + file.content).join('\n\n');
       const instructions = {
         Architect: 'Составь архитектурный план. Верни только JSON с полями assumptions (array), plan (array), risks (array), acceptanceCriteria (array).',
         Developer: 'Используй предоставленный снимок репозитория. Предлагай полные новые версии файлов, которые действительно нужно изменить, сохраняя существующую функциональность. Не заявляй, что применил изменения. Верни JSON с полями changeSummary (string), files (array), implementationNotes (array), fileChanges (optional array максимум 5 объектов {path, content}). fileChanges должны содержать полный итоговый текст каждого изменяемого файла. Если контекста недостаточно, перечисли недостающие файлы и не выдумывай их содержимое.',
+        ProductAnalyst: 'Проведи независимый продуктовый анализ цели, плана и уже полученных результатов. Оцени пользовательские сценарии, ясность интерфейса, полноту функций и соответствие цели. Верни только JSON с полями productFindings (array), uxRisks (array), recommendations (array), acceptanceCriteria (array).',
         Reviewer: 'Независимо проверь предложенный план и реализацию. Верни только JSON с полями findings (array), blockingIssues (array), recommendation (string).',
         Tester: 'Составь план проверок. Ты не запускал тесты и не имеешь доступа к репозиторию. Явно укажи это в result. Верни только JSON с полями testPlan (array), checks (array), result (string).'
       };
       try {
         for (const step of plan.steps) {
           const agent = step.agent;
-          const prior = previous.map(item => agent + ' context: ' + JSON.stringify(item)).join('\n\n');
+          const prior = previous.map(item => item.agent + ' result: ' + JSON.stringify(item.result)).join('\n\n');
           const repoContext = ['Developer', 'Reviewer', 'Tester'].includes(agent) ? '\n\nСнимок репозитория (только чтение; фактическое содержимое файлов):\n' + repositoryContext : '';
           const prompt = 'Цель проекта: ' + objective + '\n\nОбщий контекст руководителя: ' + JSON.stringify(run.contextSnapshot) + '\n\nПредыдущие результаты команды:\n' + (prior || 'Пока нет.') + repoContext + '\n\n' + instructions[agent] + '\n\nОбязательные поля: ' + AGENT_CONTRACTS[agent].required.join(', ') + '. Не добавляй markdown fences.';
-          const generated = await generateWithProvider({ provider, model: selectedModel, system: 'Ты агент ' + agent + ' в NEXUS. Не выдумывай доступ к файлам, запуск команд или выполненные действия. Отвечай валидным JSON.', messages: [{ role: 'user', content: prompt }], settings: state.runtimeSettings || DEFAULT_RUNTIME_SETTINGS });
+          const assignment = roleModels[agent];
+          const generated = await generateWithProvider({ provider: assignment.provider, model: assignment.model, system: 'Ты агент ' + agent + ' в NEXUS. Не выдумывай доступ к файлам, запуск команд или выполненные действия. Отвечай валидным JSON.', messages: [{ role: 'user', content: prompt }], settings: state.runtimeSettings || DEFAULT_RUNTIME_SETTINGS });
           let structured;
           try { structured = JSON.parse(generated.text.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '')); }
           catch { throw new Error(agent + ' вернул невалидный JSON. Повтори запуск после корректировки промпта.'); }
@@ -467,7 +503,7 @@ const server = createServer(async (req, res) => {
           const summary = typeof structured.changeSummary === 'string' ? structured.changeSummary : typeof structured.recommendation === 'string' ? structured.recommendation : typeof structured.result === 'string' ? structured.result : JSON.stringify(structured).slice(0, 1500);
           const approval = { id: randomUUID(), title: 'Проверить результат ' + agent, detail: summary.slice(0, 2000), agent, type: 'Результат реального AI-агента', runId: run.id, stepId: step.id, createdAt: new Date().toISOString() };
           state.approvals.unshift(approval);
-          run.steps.push({ ...step, status: 'waiting_approval', result: { summary, structured }, approvalId: approval.id, usage: generated.usage || null });
+          run.steps.push({ ...step, provider: assignment.provider, model: assignment.model, status: 'waiting_approval', result: { summary, structured }, approvalId: approval.id, usage: generated.usage || null });
           if (agent === 'Developer' && Array.isArray(structured.fileChanges) && structured.fileChanges.length) {
             const fileValidation = validateFileChanges(structured.fileChanges);
             if (!fileValidation.valid) throw new Error('Developer предложил небезопасные файлы: ' + fileValidation.missing.join('; '));
