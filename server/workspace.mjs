@@ -43,7 +43,7 @@ export async function readWorkspaceSnapshot(root, options = {}) {
         await walk(fullPath);
         continue;
       }
-      if (!entry.isFile() || EXCLUDED_FILES.has(entry.name) || /^\.env(?:\.|$)/i.test(entry.name)) continue;
+      if (!entry.isFile() || EXCLUDED_FILES.has(entry.name) || /^\.env(?:\.|$)/i.test(entry.name)) || !isSafeWorkspacePath(rel)) continue;
       if (!DEFAULT_EXTENSIONS.has(extname(entry.name).toLowerCase()) && basename(entry.name) !== 'Dockerfile' && entry.name !== '.gitignore') continue;
       try {
         const content = await readFile(fullPath, 'utf8');
