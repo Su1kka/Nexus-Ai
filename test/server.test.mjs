@@ -485,7 +485,7 @@ test('model catalog exposes local and free-tier coding options with provider lab
   assert.ok(models.some(model => model.provider === 'ollama' && model.id === 'qwen2.5-coder:7b' && model.free));
   assert.ok(models.some(model => model.provider === 'groq' && model.free));
   assert.ok(models.some(model => model.provider === 'openrouter' && model.free));
-  for (const provider of ['cerebras', 'mistral', 'together', 'sambanova']) assert.ok(models.some(model => model.provider === provider));
+  for (const provider of ['cerebras', 'mistral', 'together', 'sambanova', 'deepseek', 'qwen', 'nvidia']) assert.ok(models.some(model => model.provider === provider));
   assert.ok(models.every(model => typeof model.coding === 'string' && typeof model.label === 'string'));
 });
 
@@ -539,6 +539,27 @@ test('new cloud adapters use their provider-specific OpenAI-compatible endpoints
     assert.equal(request.url, endpoint);
     assert.equal(request.body.model, model);
     assert.equal(request.body.messages[0].role, 'system');
+    assert.equal(result.text, provider + ' response');
+  }
+});
+
+test('additional cloud adapters use DeepSeek, Qwen and NVIDIA-compatible endpoints', async () => {
+  const providers = [
+    ['deepseek', 'deepseek-flash', 'DEEPSEEK_API_KEY', 'https://api.deepseek.com/chat/completions'],
+    ['qwen', 'qwen-plus', 'DASHSCOPE_API_KEY', 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions'],
+    ['nvidia', 'deepseek-ai/deepseek-v4-flash', 'NVIDIA_API_KEY', 'https://integrate.api.nvidia.com/v1/chat/completions']
+  ];
+  for (const [provider, model, keyName, endpoint] of providers) {
+    let request;
+    const result = await generateWithProvider({
+      provider, model, system: 'You are a coding agent.',
+      messages: [{ role: 'user', content: 'Review this small change.' }]
+    }, { NEXUS_ENABLE_PROVIDER_CALLS: 'true', [keyName]: 'test-only-key' }, async (url, options) => {
+      request = { url, body: JSON.parse(options.body) };
+      return { ok: true, json: async () => ({ choices: [{ message: { content: provider + ' response' } }], usage: { total_tokens: 5 } }) };
+    });
+    assert.equal(request.url, endpoint);
+    assert.equal(request.body.model, model);
     assert.equal(result.text, provider + ' response');
   }
 });
