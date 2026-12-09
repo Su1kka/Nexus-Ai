@@ -30,6 +30,7 @@ jobs:
           node --check server/model-catalog.mjs
           node --check server/workspace.mjs
           node --check server/github-apply.mjs
+          node --check server/bridge.mjs
           node --check scripts/dev.mjs
           node --check vite.config.js
       - name: Run API tests
