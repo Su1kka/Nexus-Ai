@@ -1,4 +1,4 @@
-name: Build frontend
+name: Build frontend and check server
 
 on:
   push:
@@ -21,5 +21,10 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Check server syntax
+        run: |
+          node --check server/index.mjs
+          node --check scripts/dev.mjs
+          node --check vite.config.js
       - name: Build frontend
         run: npm run build
