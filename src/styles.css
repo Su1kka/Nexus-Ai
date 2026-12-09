@@ -45,3 +45,87 @@
 .test-step pre{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#0a0d14;border:1px solid var(--line);border-radius:7px;padding:10px;color:#cbd2df;font-size:10px;line-height:1.5}
 .test-run-card>.approve{margin-top:10px}
 .red-text{color:#f08d8d}
+
+
+/* NEXUS minimal interface refresh */
+:root{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;
+  color:#1d1d1f;background:#f5f5f7;font-synthesis:none;text-rendering:optimizeLegibility;
+  --muted:#86868b;--line:#e5e5ea;--panel:#fff;--purple:#2878e5;--green:#248a57;
+}
+body{background:#f5f5f7;color:#1d1d1f}
+button,input,select{font-family:inherit}
+.sidebar{background:rgba(255,255,255,.88);border-right:1px solid #e8e8ed}
+.brand-mark{background:#f2f6ff;border:1px solid #dce8ff;color:#2878e5;border-radius:11px}
+.brand span,.nav-label,.eyebrow,.live,.connection,footer{color:#86868b}
+.workspace{border-color:#e5e5ea;color:#626269;background:#fafafd;border-radius:10px}
+.nav-item{color:#626269;border-radius:10px}
+.nav-item:hover,.nav-item.active{background:#eef4ff;color:#1769cf;box-shadow:none}
+.nav-item i{background:#e8f0ff;color:#1769cf}
+.topbar{background:rgba(255,255,255,.82);border-color:#e8e8ed;backdrop-filter:blur(18px)}
+.crumb{color:#86868b}.crumb b{color:#1d1d1f}
+.icon-btn{border-color:#e5e5ea;color:#626269;background:#fff;border-radius:10px}
+.content{padding-top:34px}
+.welcome h1,.page-head h1{font-weight:700;letter-spacing:-1.1px;color:#1d1d1f}
+.welcome h1 span,.page-head h1 span{color:#2878e5}
+.welcome p,.page-head p,.section-heading p,.panel-head p{color:#86868b}
+.eyebrow{color:#2878e5}
+.primary{background:#2878e5;border:1px solid #2878e5;border-radius:11px;color:#fff;padding:11px 16px}
+.primary:hover{background:#1769cf}
+.notice{background:#fff;border:1px solid #e5e5ea;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.025)}
+.notice-icon{background:#edf4ff;color:#2878e5;border-radius:10px}
+.notice b{color:#1d1d1f}.notice p{color:#68686f}
+.notice-tag{color:#2878e5;border-color:#d8e7ff;background:#f4f8ff;border-radius:20px}
+.stat,.panel,.agent-card{background:#fff;border:1px solid #e8e8ed;border-radius:15px;box-shadow:0 2px 8px rgba(0,0,0,.025)}
+.stat{padding:17px}.stat-top{color:#86868b}.stat-top svg{color:#2878e5}
+.stat strong{color:#1d1d1f}.stat small{color:#86868b}
+.section-heading h2,.panel-head h3,.brain-panel h3,.agent-card h3{color:#1d1d1f}
+.agent-card{padding:17px}.agent-task,.agent-bottom,.task-row,.chat-top,.composer,.setting-row,.runtime-field,.activity-item{border-color:#eeeef2}
+.agent-task{color:#626269}.agent-bottom{color:#2878e5}
+.agent-id,.task-main>span,.task-status,.agent-card>p{color:#86868b}
+.agent-avatar.violet{background:#f0edff;color:#7257d5}.agent-avatar.orange{background:#fff2e8;color:#c46a27}.agent-avatar.blue{background:#eaf3ff;color:#2878c7}.agent-avatar.green{background:#eaf7ef;color:#248a57}
+.brain-orb{background:#edf4ff;border-color:#dce8ff;color:#2878e5}
+.brain-select select,.runtime-field input{background:#f7f7f9;border:1px solid #e5e5ea;color:#1d1d1f;border-radius:9px}
+.brain-foot,.chat-foot{color:#86868b}
+.task-check{border-color:#c8c8ce}.task-check.checked{background:#248a57;border-color:#248a57}
+.task-list{background:#fff;border-color:#e8e8ed;border-radius:14px}
+.searchbox{border-color:#e5e5ea;background:#fff;border-radius:11px}
+.searchbox input,.composer input,.new-task input{color:#1d1d1f}
+.searchbox input::placeholder,.composer input::placeholder,.new-task input::placeholder{color:#a1a1a6}
+.chat-panel{background:#fff}.chat-top{color:#1d1d1f}
+.bubble{background:#f2f2f7;border-color:#e8e8ed;color:#1d1d1f;border-radius:15px}
+.mine .bubble{background:#e8f1ff;border-color:#d8e7ff}
+.system .bubble{background:#f7f7f9;color:#68686f}
+.composer{background:#fff}.send{background:#2878e5;border-radius:11px}
+.approval-icon{background:#edf4ff;color:#2878e5}
+.approve{background:#edf7f0;border-color:#cce8d5;color:#237a49;border-radius:9px}
+.reject{background:#fff3f3;border-color:#f0d9d9;color:#a64a4a;border-radius:9px}
+.test-run-card{background:#fff;border-color:#e8e8ed;border-radius:13px}
+.test-step pre,.proposal-file pre{background:#f7f7f9;border-color:#e5e5ea;color:#34343a}
+.proposal-publish-row button,.proposal-publish-row a{background:#edf4ff;border-color:#d8e7ff;color:#1769cf;border-radius:10px}
+.green-text{color:#248a57}.red-text{color:#c74646}
+footer{border-color:#e8e8ed}
+.mobile-tabbar,.mobile-more-menu,.mobile-more-scrim{display:none}
+@media(max-width:700px){
+  body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .topbar{height:58px;padding:0 17px;background:rgba(255,255,255,.88);border-color:#e8e8ed}
+  .mobile-brand{color:#1d1d1f;letter-spacing:1.2px}
+  .mobile-brand .brand-mark{background:#f2f6ff;color:#2878e5;border-color:#dce8ff}
+  .live{font-size:8px;color:#86868b}
+  .content{padding:24px 16px 32px}
+  .welcome h1,.page-head h1{font-size:29px}
+  .welcome p,.page-head p{font-size:12px}
+  .stat,.panel,.agent-card{border-radius:14px}
+  .agent-card{padding:13px}
+  .mobile-tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;z-index:30;left:0;right:0;bottom:0;padding:7px 7px calc(7px + env(safe-area-inset-bottom));background:rgba(255,255,255,.88);backdrop-filter:blur(22px) saturate(180%);border-top:1px solid rgba(0,0,0,.08)}
+  .mobile-tab{border:0;background:transparent;color:#86868b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:49px;font-size:9px;font-weight:500;border-radius:10px}
+  .mobile-tab.active{color:#1769cf}
+  .mobile-tab span{line-height:1}
+  .mobile-more-scrim{display:block;position:fixed;inset:0;z-index:28;border:0;background:rgba(0,0,0,.16)}
+  .mobile-more-menu{display:grid;position:fixed;z-index:31;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));width:min(245px,calc(100vw - 24px));padding:7px;background:rgba(255,255,255,.96);backdrop-filter:blur(22px);border:1px solid rgba(0,0,0,.08);border-radius:16px;box-shadow:0 12px 36px rgba(0,0,0,.14)}
+  .mobile-more-menu button{display:flex;align-items:center;gap:12px;padding:13px 12px;border:0;border-radius:10px;background:transparent;color:#252529;text-align:left;font-size:13px}
+  .mobile-more-menu button:active{background:#f2f2f7}
+  .mobile-more-menu button span{flex:1}
+  .mobile-more-menu button i{font-style:normal;font-size:11px;color:#1769cf;background:#e8f1ff;border-radius:20px;padding:3px 7px}
+  footer{display:none}
+}
