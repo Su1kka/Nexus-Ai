@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DATA_DIR = resolve(ROOT, 'data');
+const DATA_DIR = resolve(process.env.NEXUS_DATA_DIR || resolve(ROOT, 'data'));
 const DATA_FILE = resolve(DATA_DIR, 'state.json');
 const HOST = process.env.NEXUS_HOST || '127.0.0.1';
 const PORT = Number(process.env.NEXUS_PORT || 8787);
