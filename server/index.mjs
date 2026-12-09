@@ -1,0 +1,195 @@
+import { createServer } from 'node:http';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const DATA_DIR = resolve(ROOT, 'data');
+const DATA_FILE = resolve(DATA_DIR, 'state.json');
+const HOST = process.env.NEXUS_HOST || '127.0.0.1';
+const PORT = Number(process.env.NEXUS_PORT || 8787);
+const MAX_BODY = 64 * 1024;
+
+const initialState = {
+  messages: [
+    { id: randomUUID(), from: 'system', text: 'NEXUS API запущен. Вызовы внешних моделей пока не подключены.', createdAt: new Date().toISOString() }
+  ],
+  tasks: [
+    { id: 'task-architecture', title: 'Спроектировать архитектуру NEXUS', desc: 'Определить модули, роли агентов и поток задач.', status: 'progress', priority: 'Высокий', owner: 'Architect', createdAt: new Date().toISOString() },
+    { id: 'task-ui', title: 'Создать интерфейс командного центра', desc: 'Мобильная панель, чаты, задачи и подтверждения.', status: 'done', priority: 'Высокий', owner: 'Developer', createdAt: new Date().toISOString() },
+    { id: 'task-providers', title: 'Подготовить интеграцию моделей', desc: 'Серверные адаптеры провайдеров и безопасная конфигурация.', status: 'todo', priority: 'Средний', owner: 'Architect', createdAt: new Date().toISOString() }
+  ],
+  approvals: [],
+  activity: [
+    { id: randomUUID(), title: 'Локальное API-ядро подготовлено', detail: 'NEXUS server · initial setup', createdAt: new Date().toISOString() }
+  ]
+};
+
+let writeQueue = Promise.resolve();
+
+async function loadState() {
+  await mkdir(DATA_DIR, { recursive: true });
+  try {
+    return JSON.parse(await readFile(DATA_FILE, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    await writeFile(DATA_FILE, JSON.stringify(initialState, null, 2) + '\n');
+    return structuredClone(initialState);
+  }
+}
+
+let state = await loadState();
+
+function persist() {
+  writeQueue = writeQueue.then(() => writeFile(DATA_FILE, JSON.stringify(state, null, 2) + '\n'));
+  return writeQueue;
+}
+
+function send(res, status, payload) {
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff'
+  });
+  res.end(JSON.stringify(payload));
+}
+
+async function readBody(req) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (Buffer.byteLength(raw) > MAX_BODY) {
+      const error = new Error('Request body is too large.');
+      error.status = 413;
+      throw error;
+    }
+  }
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const error = new Error('Request body must be valid JSON.');
+    error.status = 400;
+    throw error;
+  }
+}
+
+function cleanText(value, max = 2000) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function addActivity(title, detail) {
+  state.activity.unshift({ id: randomUUID(), title, detail, createdAt: new Date().toISOString() });
+  state.activity = state.activity.slice(0, 100);
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const method = req.method || 'GET';
+
+    if (method === 'GET' && url.pathname === '/api/health') {
+      return send(res, 200, {
+        ok: true,
+        service: 'nexus-api',
+        version: '0.2.0',
+        providers: {
+          openai: Boolean(process.env.OPENAI_API_KEY),
+          anthropic: Boolean(process.env.ANTHROPIC_API_KEY),
+          gemini: Boolean(process.env.GEMINI_API_KEY)
+        },
+        note: 'Provider credentials are detected server-side only; model calls are not implemented yet.'
+      });
+    }
+
+    if (method === 'GET' && url.pathname === '/api/state') {
+      return send(res, 200, state);
+    }
+
+    if (method === 'POST' && url.pathname === '/api/messages') {
+      const body = await readBody(req);
+      const text = cleanText(body.text, 4000);
+      if (!text) return send(res, 400, { error: 'Message text is required.' });
+      const message = { id: randomUUID(), from: 'Ты', text, createdAt: new Date().toISOString() };
+      state.messages.push(message);
+      addActivity('Новое сообщение в общей комнате', 'Пользователь отправил сообщение.');
+      await persist();
+      return send(res, 201, { message, state });
+    }
+
+    if (method === 'POST' && url.pathname === '/api/tasks') {
+      const body = await readBody(req);
+      const title = cleanText(body.title, 180);
+      if (!title) return send(res, 400, { error: 'Task title is required.' });
+      const task = {
+        id: randomUUID(), title, desc: cleanText(body.desc, 1000) || 'Новая задача проекта.',
+        status: 'todo', priority: 'Средний', owner: 'Не назначен', createdAt: new Date().toISOString()
+      };
+      state.tasks.unshift(task);
+      addActivity('Создана задача', title);
+      await persist();
+      return send(res, 201, { task, state });
+    }
+
+    const taskMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)$/);
+    if (method === 'PATCH' && taskMatch) {
+      const id = decodeURIComponent(taskMatch[1]);
+      const task = state.tasks.find(item => item.id === id);
+      if (!task) return send(res, 404, { error: 'Task not found.' });
+      const body = await readBody(req);
+      if (['todo', 'progress', 'done'].includes(body.status)) task.status = body.status;
+      if (typeof body.owner === 'string') task.owner = cleanText(body.owner, 80);
+      addActivity('Обновлена задача', task.title);
+      await persist();
+      return send(res, 200, { task, state });
+    }
+
+    if (method === 'POST' && url.pathname === '/api/approvals') {
+      const body = await readBody(req);
+      const title = cleanText(body.title, 180);
+      if (!title) return send(res, 400, { error: 'Approval title is required.' });
+      const approval = {
+        id: randomUUID(), title, detail: cleanText(body.detail, 1000),
+        agent: cleanText(body.agent, 80) || 'System',
+        type: cleanText(body.type, 80) || 'Изменение проекта',
+        createdAt: new Date().toISOString()
+      };
+      state.approvals.unshift(approval);
+      addActivity('Запрошено подтверждение', title);
+      await persist();
+      return send(res, 201, { approval, state });
+    }
+
+    const approvalMatch = url.pathname.match(/^\/api\/approvals\/([^/]+)\/decision$/);
+    if (method === 'POST' && approvalMatch) {
+      const id = decodeURIComponent(approvalMatch[1]);
+      const body = await readBody(req);
+      if (!['approved', 'rejected'].includes(body.decision)) {
+        return send(res, 400, { error: 'Decision must be approved or rejected.' });
+      }
+      const index = state.approvals.findIndex(item => item.id === id);
+      if (index < 0) return send(res, 404, { error: 'Approval not found.' });
+      const [approval] = state.approvals.splice(index, 1);
+      addActivity(body.decision === 'approved' ? 'Подтверждение одобрено' : 'Подтверждение отклонено', approval.title);
+      if (body.decision === 'approved') {
+        state.tasks.unshift({
+          id: randomUUID(), title: approval.title, desc: approval.detail,
+          status: 'todo', priority: 'Средний', owner: approval.agent, createdAt: new Date().toISOString()
+        });
+      }
+      await persist();
+      return send(res, 200, { approval, decision: body.decision, state });
+    }
+
+    return send(res, 404, { error: 'Route not found.' });
+  } catch (error) {
+    console.error('[NEXUS API]', error);
+    return send(res, error.status || 500, { error: error.status ? error.message : 'Internal server error.' });
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`[NEXUS API] listening on http://${HOST}:${PORT}`);
+  console.log('[NEXUS API] local-only by default; provider calls are not enabled.');
+});
