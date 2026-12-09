@@ -129,3 +129,18 @@ footer{border-color:#e8e8ed}
   .mobile-more-menu button i{font-style:normal;font-size:11px;color:#1769cf;background:#e8f1ff;border-radius:20px;padding:3px 7px}
   footer{display:none}
 }
+
+/* Private workspace access */
+.auth-screen{min-height:100svh;display:grid;place-items:center;padding:24px;background:#f5f5f7;color:#1d1d1f}
+.auth-card{width:min(100%,390px);display:flex;flex-direction:column;gap:13px;padding:30px;background:#fff;border:1px solid #e8e8ed;border-radius:22px;box-shadow:0 12px 40px rgba(0,0,0,.06)}
+.auth-mark{width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:#edf4ff;color:#2878e5}
+.auth-card h1{font-size:27px;letter-spacing:-1px;margin:5px 0 0}
+.auth-card p{margin:0 0 10px;color:#77777d;font-size:13px;line-height:1.5}
+.auth-eyebrow{font-size:9px;letter-spacing:1.4px;color:#2878e5;font-weight:700;margin-top:12px}
+.auth-card label{font-size:12px;color:#555}
+.auth-card input{width:100%;box-sizing:border-box;padding:13px 14px;border:1px solid #dedee5;border-radius:11px;background:#fafafd;color:#1d1d1f;font-size:15px;outline:none}
+.auth-card input:focus{border-color:#2878e5;box-shadow:0 0 0 3px rgba(40,120,229,.12)}
+.auth-card .primary{justify-content:center;padding:13px;font-size:13px;margin-top:3px}
+.auth-card .primary:disabled{opacity:.6}
+.auth-card small{color:#999;font-size:10px;text-align:center;margin-top:5px}
+.auth-error{color:#b42318;background:#fff1f0;border-radius:9px;padding:10px;font-size:12px}
