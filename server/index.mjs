@@ -12,7 +12,7 @@ const PORT = Number(process.env.NEXUS_PORT || 8787);
 const MAX_BODY = 64 * 1024;
 const { getProviderStatus, generateWithProvider } = await import('./providers.mjs');
 const { DEFAULT_RUNTIME_SETTINGS, normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
-const { readWorkspaceSnapshot } = await import('./workspace.mjs');
+const { readWorkspaceSnapshot, createUnifiedDiff } = await import('./workspace.mjs');
 
 const initialState = {
   messages: [
@@ -293,7 +293,7 @@ const server = createServer(async (req, res) => {
           if (agent === 'Developer' && Array.isArray(structured.fileChanges) && structured.fileChanges.length) {
             const fileValidation = validateFileChanges(structured.fileChanges);
             if (!fileValidation.valid) throw new Error('Developer предложил небезопасные файлы: ' + fileValidation.missing.join('; '));
-            const normalizedFiles = structured.fileChanges.map(file => ({ path: file.path.trim(), content: file.content, characters: file.content.length }));
+            const normalizedFiles = structured.fileChanges.map(file => { const path = file.path.trim(); const original = workspaceSnapshot.files.find(item => item.path === path); return { path, oldContent: original?.content ?? null, content: file.content, diff: createUnifiedDiff(path, original?.content ?? '', file.content), characters: file.content.length }; });
             const proposal = {
               id: randomUUID(), title: 'Изменения от Developer: ' + objective.slice(0, 100),
               summary: String(structured.changeSummary || 'Предложены новые файлы.').slice(0, 2000),
