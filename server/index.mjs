@@ -186,7 +186,7 @@ const server = createServer(async (req, res) => {
       return send(res, 201, { proposal: { ...proposal, files: proposal.files.map(({ path, characters }) => ({ path, characters })) }, approval });
     }
 
-    const proposalMatch = url.pathname.match(/^\\/api\\/workspace\\/proposals\\/([^/]+)$/);
+    const proposalMatch = url.pathname.match(/^\/api\/workspace\/proposals\/([^/]+)$/);
     if (method === 'GET' && proposalMatch) {
       const proposal = (state.workspaceProposals || []).find(item => item.id === decodeURIComponent(proposalMatch[1]));
       return proposal ? send(res, 200, { proposal }) : send(res, 404, { error: 'Proposal not found.' });
