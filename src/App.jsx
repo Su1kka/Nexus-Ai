@@ -1,0 +1,114 @@
+import { useMemo, useState } from 'react';
+import {
+  Activity, ArrowUpRight, Bot, Check, ChevronDown, CircleHelp,
+  Command, GitBranch, LayoutDashboard, MessageSquare, Plus,
+  Radio, Search, Send, Settings2, ShieldCheck, Sparkles,
+  TerminalSquare, Users, X, Zap
+} from 'lucide-react';
+
+const initialAgents = [
+  { id: 'architect', name: 'Architect', role: 'Архитектор', model: 'ChatGPT', color: 'violet', status: 'Работает', task: 'Проектирует структуру NEXUS' },
+  { id: 'developer', name: 'Developer', role: 'Разработчик', model: 'Claude', color: 'orange', status: 'Ожидает', task: 'Ждёт постановки задачи' },
+  { id: 'reviewer', name: 'Reviewer', role: 'Ревьюер', model: 'Gemini', color: 'blue', status: 'Свободен', task: 'Готов проверить изменения' },
+  { id: 'tester', name: 'Tester', role: 'Тестировщик', model: 'Локальный', color: 'green', status: 'Свободен', task: 'Ожидает сборку' }
+];
+
+const seedTasks = [
+  { id: 1, title: 'Спроектировать архитектуру NEXUS', desc: 'Определить модули, роли агентов и поток задач.', status: 'progress', priority: 'Высокий', owner: 'Architect' },
+  { id: 2, title: 'Создать интерфейс командного центра', desc: 'Мобильная панель, чаты, задачи и подтверждения.', status: 'done', priority: 'Высокий', owner: 'Developer' },
+  { id: 3, title: 'Подготовить интеграцию моделей', desc: 'Адаптеры для API провайдеров без хранения ключей в браузере.', status: 'todo', priority: 'Средний', owner: 'Architect' }
+];
+
+function App() {
+  const [section, setSection] = useState('overview');
+  const [brain, setBrain] = useState('ChatGPT');
+  const [agents] = useState(initialAgents);
+  const [tasks, setTasks] = useState(seedTasks);
+  const [approvals, setApprovals] = useState([
+    { id: 1, title: 'Добавить базовую структуру приложения', detail: 'Создать React + Vite основу и мобильный интерфейс.', agent: 'Architect', type: 'Изменение проекта' }
+  ]);
+  const [messages, setMessages] = useState([
+    { from: 'system', text: 'NEXUS запущен в режиме прототипа. Подключения к моделям пока не настроены.' },
+    { from: 'Architect', text: 'Предлагаю начать с ядра: задачи, агенты, память проекта и очередь подтверждений.' }
+  ]);
+  const [draft, setDraft] = useState('');
+  const [taskDraft, setTaskDraft] = useState('');
+  const [showTaskForm, setShowTaskForm] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const nav = [
+    { id: 'overview', label: 'Обзор', icon: LayoutDashboard },
+    { id: 'team', label: 'Команда', icon: Users },
+    { id: 'chat', label: 'Общий чат', icon: MessageSquare },
+    { id: 'tasks', label: 'Задачи', icon: TerminalSquare, count: tasks.filter(t => t.status !== 'done').length },
+    { id: 'approvals', label: 'Подтверждения', icon: ShieldCheck, count: approvals.length },
+    { id: 'activity', label: 'Активность', icon: Activity }
+  ];
+
+  const filteredTasks = useMemo(() => tasks.filter(t => (t.title + t.desc + t.owner).toLowerCase().includes(query.toLowerCase())), [tasks, query]);
+
+  function sendMessage(e) {
+    e.preventDefault();
+    if (!draft.trim()) return;
+    setMessages(m => [...m, { from: 'Ты', text: draft.trim() }]);
+    setDraft('');
+  }
+
+  function addTask(e) {
+    e.preventDefault();
+    if (!taskDraft.trim()) return;
+    setTasks(t => [...t, { id: Date.now(), title: taskDraft.trim(), desc: 'Новая задача проекта.', status: 'todo', priority: 'Средний', owner: 'Не назначен' }]);
+    setTaskDraft('');
+    setShowTaskForm(false);
+  }
+
+  function resolveApproval(id, accepted) {
+    const item = approvals.find(a => a.id === id);
+    setApprovals(a => a.filter(x => x.id !== id));
+    if (accepted && item) setTasks(t => [...t, { id: Date.now(), title: item.title, desc: item.detail, status: 'done', priority: 'Средний', owner: item.agent }]);
+  }
+
+  const pageTitle = nav.find(n => n.id === section)?.label || 'Обзор';
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand"><div className="brand-mark"><Command size={20}/></div><div><b>NEXUS</b><span>AI COMMAND CENTER</span></div></div>
+        <div className="workspace"><div className="workspace-dot"/> PERSONAL WORKSPACE <ChevronDown size={13}/></div>
+        <div className="nav-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+        <nav>{nav.map(n => <button key={n.id} className={section === n.id ? 'nav-item active' : 'nav-item'} onClick={() => setSection(n.id)}><n.icon size={17}/><span>{n.label}</span>{n.count > 0 && <i>{n.count}</i>}</button>)}</nav>
+        <div className="sidebar-bottom"><div className="connection"><span className="pulse"/> Локальный прототип</div><button className="nav-item" onClick={() => setSection('settings')}><Settings2 size={17}/>Настройки</button><div className="profile"><div className="avatar">V</div><div><b>Руководитель</b><span>Владелец проекта</span></div><ChevronDown size={15}/></div></div>
+      </aside>
+
+      <main className="main">
+        <header className="topbar"><div className="mobile-brand"><div className="brand-mark"><Command size={18}/></div><b>NEXUS</b></div><div className="crumb">Рабочее пространство <span>/</span> <b>{pageTitle}</b></div><div className="top-actions"><div className="live"><span className="pulse"/> SYSTEM ONLINE</div><button className="icon-btn" title="Помощь"><CircleHelp size={18}/></button><div className="avatar small">V</div></div></header>
+        <div className="content">
+          {section === 'overview' && <>
+            <div className="welcome"><div><div className="eyebrow"><Sparkles size={13}/> YOUR AI WORKSPACE</div><h1>Командный центр<span>.</span></h1><p>Управляй агентами, задачами и решениями в одном месте.</p></div><button className="primary" onClick={() => {setSection('tasks');setShowTaskForm(true)}}><Plus size={16}/> Новая задача</button></div>
+            <div className="notice"><div className="notice-icon"><Radio size={18}/></div><div><b>Режим прототипа</b><p>Интерфейс уже работает. Реальные вызовы ChatGPT, Claude и Gemini ещё не подключены — сейчас сообщения и задачи хранятся только в состоянии страницы.</p></div><span className="notice-tag">DEMO</span></div>
+            <div className="stats-grid"><Stat icon={Bot} label="AI-АГЕНТЫ" value="04" sub="Роли созданы"/><Stat icon={Zap} label="АКТИВНЫЕ ЗАДАЧИ" value={String(tasks.filter(t=>t.status!=='done').length).padStart(2,'0')} sub="В работе и очереди"/><Stat icon={ShieldCheck} label="НА ПРОВЕРКЕ" value={String(approvals.length).padStart(2,'0')} sub="Твоё решение нужно"/><Stat icon={GitBranch} label="ВЕТКА ПРОЕКТА" value="initial" sub="nexus-initial-build"/> </div>
+            <div className="section-heading"><div><h2>Команда агентов</h2><p>Назначенные роли и текущая готовность</p></div><button className="text-btn" onClick={()=>setSection('team')}>Вся команда <ArrowUpRight size={14}/></button></div>
+            <div className="agent-grid">{agents.map(a=><AgentCard key={a.id} agent={a}/>)}</div>
+            <div className="lower-grid"><div className="panel"><div className="panel-head"><div><h3>Последние задачи</h3><p>Состояние рабочего процесса</p></div><button className="text-btn" onClick={()=>setSection('tasks')}>Все <ArrowUpRight size={14}/></button></div>{tasks.slice(0,3).map(t=><TaskRow key={t.id} task={t}/>)}</div><div className="panel brain-panel"><div className="panel-head"><div><h3>Главный мозг</h3><p>Кто координирует команду</p></div><Sparkles size={17} className="muted"/></div><div className="brain-select"><div className="brain-orb"><Bot size={23}/></div><div><b>{brain}</b><span>Выбранный координатор</span></div><select value={brain} onChange={e=>setBrain(e.target.value)}><option>ChatGPT</option><option>Claude</option><option>Gemini</option><option>Ручной режим</option></select></div><div className="brain-foot"><span className="dot gray"/> Выбор сохранён только в интерфейсе</div></div></div>
+          </>}
+
+          {section === 'team' && <><PageHead title="Команда агентов" desc="Роли, специализации и состояние каждого участника."/><div className="agent-grid team-grid">{agents.map(a=><AgentCard key={a.id} agent={a} expanded/>)}</div><div className="panel info-panel"><h3>Как будет работать команда</h3><p>Координатор разбивает запрос на подзадачи, исполнители предлагают изменения, ревьюер проверяет результат, а ты принимаешь или отклоняешь важные действия.</p></div></>}
+          {section === 'chat' && <><PageHead title="Общий чат" desc="Общая комната руководителя и AI-команды."/><div className="panel chat-panel"><div className="chat-top"><div className="online-dot"/> Командная комната <span>• {agents.length} агента</span></div><div className="messages">{messages.map((m,i)=><div key={i} className={'message '+(m.from==='Ты'?'mine':m.from==='system'?'system':'')}><div className="message-author">{m.from}</div><div className="bubble">{m.text}</div></div>)}</div><form className="composer" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Напиши сообщение команде..." /><button className="send" aria-label="Отправить"><Send size={17}/></button></form><div className="chat-foot">Сообщения демонстрационные — они не отправляются внешним моделям.</div></div></>}
+          {section === 'tasks' && <><PageHead title="Задачи проекта" desc="Планирование и отслеживание работы команды." action={<button className="primary" onClick={()=>setShowTaskForm(true)}><Plus size={16}/> Добавить задачу</button>}/>{showTaskForm&&<form className="new-task panel" onSubmit={addTask}><input autoFocus value={taskDraft} onChange={e=>setTaskDraft(e.target.value)} placeholder="Название новой задачи"/><button className="primary">Создать</button><button type="button" className="icon-btn" onClick={()=>setShowTaskForm(false)}><X size={17}/></button></form>}<div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск задач..."/></div><div className="task-list">{filteredTasks.map(t=><TaskRow key={t.id} task={t} expanded/>)}{filteredTasks.length===0&&<div className="empty">Задач не найдено.</div>}</div></>}
+          {section === 'approvals' && <><PageHead title="Очередь подтверждений" desc="Ни одно важное изменение не должно проходить без твоего решения."/><div className="approval-list">{approvals.map(a=><div className="panel approval" key={a.id}><div className="approval-icon"><ShieldCheck size={19}/></div><div className="approval-body"><span className="eyebrow">ЗАПРОС ОТ {a.agent.toUpperCase()}</span><h3>{a.title}</h3><p>{a.detail}</p><small>{a.type}</small></div><div className="approval-actions"><button className="approve" onClick={()=>resolveApproval(a.id,true)}><Check size={15}/> Одобрить</button><button className="reject" onClick={()=>resolveApproval(a.id,false)}>Отклонить</button></div></div>)}{approvals.length===0&&<div className="empty panel"><ShieldCheck size={25}/><b>Очередь пуста</b><span>Новые запросы на подтверждение появятся здесь.</span></div>}</div></>}
+          {section === 'activity' && <><PageHead title="Журнал активности" desc="История событий и действий в рабочем пространстве."/><div className="panel timeline"><ActivityItem title="Создан интерфейс командного центра" detail="Ветка nexus-initial-build · только что" color="green"/><ActivityItem title="Подготовлены роли агентов" detail="Architect, Developer, Reviewer, Tester" color="violet"/><ActivityItem title="Создана очередь подтверждений" detail="Ожидает решения руководителя" color="orange"/><ActivityItem title="Проект инициализирован" detail="Nexus-Ai · main" color="blue"/></div></>}
+          {section === 'settings' && <><PageHead title="Настройки" desc="Параметры проекта и будущие интеграции."/><div className="panel settings-card"><h3>Подключения моделей</h3><p>Для реальной автоматизации понадобятся серверные API-ключи и безопасное хранение на backend.</p>{['OpenAI API','Anthropic API','Google Gemini API','GitHub'].map(x=><div className="setting-row" key={x}><span>{x}</span><badge className="setting-status">Не подключено</badge></div>)}</div><div className="panel settings-card"><h3>Режим подтверждений</h3><p>В будущей версии можно будет требовать ручное одобрение перед коммитами, изменением файлов и запуском команд.</p><div className="setting-row"><span>Ручное подтверждение изменений</span><b className="green-text">Включено (план)</b></div></div></>}
+        </div>
+        <footer><span>NEXUS <b>v0.1.0</b></span><span>BUILT FOR HUMAN-LED AI TEAMS</span></footer>
+      </main>
+    </div>
+  );
+}
+
+function Stat({icon:Icon,label,value,sub}) { return <div className="stat"><div className="stat-top"><span>{label}</span><Icon size={16}/></div><strong>{value}</strong><small>{sub}</small></div> }
+function AgentCard({agent:a,expanded}) { return <div className="agent-card"><div className="agent-top"><div className={'agent-avatar '+a.color}><Bot size={19}/></div><span className={'status '+(a.status==='Работает'?'working':a.status==='Ожидает'?'waiting':'free')}><i/>{a.status}</span></div><h3>{a.name}</h3><p>{a.role}</p><div className="agent-task">{a.task}</div><div className="agent-bottom"><span>{a.model}</span><span className="agent-id">AGENT / {a.id.toUpperCase()}</span></div>{expanded&&<div className="agent-note">Агент создан как роль. Реальный запуск модели ещё не настроен.</div>}</div> }
+function TaskRow({task:t,expanded}) { return <div className="task-row"><div className={'task-check '+(t.status==='done'?'checked':'')}>{t.status==='done'&&<Check size={13}/>}</div><div className="task-main"><b>{t.title}</b>{expanded&&<p>{t.desc}</p>}<span>{t.owner} · {t.priority}</span></div><span className={'task-status '+t.status}>{t.status==='done'?'Готово':t.status==='progress'?'В работе':'В очереди'}</span></div> }
+function PageHead({title,desc,action}) { return <div className="page-head"><div><div className="eyebrow"><Sparkles size={13}/> NEXUS WORKSPACE</div><h1>{title}<span>.</span></h1><p>{desc}</p></div>{action}</div> }
+function ActivityItem({title,detail,color}) { return <div className="activity-item"><div className={'activity-marker '+color}/><div><b>{title}</b><p>{detail}</p></div></div> }
+
+export default App;
