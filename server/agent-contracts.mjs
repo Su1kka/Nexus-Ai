@@ -1,3 +1,5 @@
+import { isSafeWorkspacePath } from './workspace.mjs';
+
 export const RUN_STATUSES = Object.freeze([
   'preview', 'in_progress', 'waiting_approval', 'completed', 'failed'
 ]);
@@ -31,12 +33,11 @@ export function validateFileChanges(fileChanges) {
   const seen = new Set();
   for (const file of fileChanges) {
     const path = typeof file?.path === 'string' ? file.path.trim() : '';
-    if (!(/^(src|server|test)\/[A-Za-z0-9._/-]+$/.test(path) || path === 'README.md') ||
-        path.includes('..') || path.startsWith('/') || path.includes('\\') || /(^|\/)\./.test(path)) {
+    if (!isSafeWorkspacePath(path)) {
       return { valid: false, missing: ['fileChanges contains an unsafe path'] };
     }
     if (seen.has(path)) return { valid: false, missing: ['fileChanges contains duplicate paths'] };
-    if (typeof file.content !== 'string' || file.content.length > 16000) return { valid: false, missing: ['each fileChanges.content must be text up to 16000 characters'] };
+    if (typeof file.content !== 'string' || file.content.length > 24000) return { valid: false, missing: ['each fileChanges.content must be text up to 24000 characters'] };
     seen.add(path);
   }
   return { valid: true, missing: [] };
