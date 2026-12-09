@@ -17,6 +17,11 @@ export const MODEL_CATALOG = [
   { id: 'openai/gpt-oss-120b', provider: 'together', label: 'GPT-OSS 120B · Together', kind: 'paid-api', coding: 'Open-weight модель для рассуждений и многошаговых задач; оплата по токенам.', free: false },
   { id: 'GLM-5.3', provider: 'sambanova', label: 'GLM-5.3 · SambaNova', kind: 'paid-api', coding: 'Модель с сильным reasoning и большим контекстом; доступность зависит от аккаунта и тарифа.', free: false },
   { id: 'gpt-oss-120b', provider: 'sambanova', label: 'GPT-OSS 120B · SambaNova', kind: 'paid-api', coding: 'Альтернатива GLM для задач кодинга и анализа; API-тарифы провайдера.', free: false },
+  { id: 'deepseek-flash', provider: 'deepseek', label: 'DeepSeek Flash', kind: 'paid-api', coding: 'Универсальная модель для рассуждений и кода; проверь актуальные цены и доступность API.', free: false },
+  { id: 'deepseek-v4-pro', provider: 'deepseek', label: 'DeepSeek V4 Pro', kind: 'paid-api', coding: 'Более мощная модель для сложного анализа и разработки; API оплачивается отдельно.', free: false },
+  { id: 'qwen-plus', provider: 'qwen', label: 'Qwen Plus · Alibaba Cloud', kind: 'provider-api', coding: 'Универсальная облачная модель Qwen; доступность и тариф зависят от региона.', free: false },
+  { id: 'qwen-max', provider: 'qwen', label: 'Qwen Max · Alibaba Cloud', kind: 'provider-api', coding: 'Старшая модель семейства Qwen; API оплачивается по тарифам Model Studio.', free: false },
+  { id: 'deepseek-ai/deepseek-v4-flash', provider: 'nvidia', label: 'DeepSeek V4 Flash · NVIDIA NIM', kind: 'provider-api', coding: 'Модель через облачный NVIDIA NIM; доступность и лимиты зависят от аккаунта.', free: false },
   { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', provider: 'openrouter', label: 'Nemotron 3 Ultra · OpenRouter', kind: 'dynamic-free', coding: 'Крупная модель из бесплатного каталога; доступность зависит от текущих предложений.', free: true },
   { id: 'google/gemma-4-31b-it:free', provider: 'openrouter', label: 'Gemma 4 31B · OpenRouter', kind: 'dynamic-free', coding: 'Открытая модель общего назначения с возможностями работы с кодом.', free: true }
 ];
