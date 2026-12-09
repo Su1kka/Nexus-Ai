@@ -52,6 +52,7 @@ const { DEFAULT_RUNTIME_SETTINGS, normalizeRuntimeSettings } = await import('./r
 const { readWorkspaceSnapshot, createUnifiedDiff, isSafeWorkspacePath } = await import('./workspace.mjs');
 const { applyApprovedProposal } = await import('./github-apply.mjs');
 const { runProjectChecks } = await import('./test-runner.mjs');
+const { getBridgeStatus, publishBridgeReport } = await import('./bridge.mjs');
 
 const initialState = {
   messages: [
@@ -68,6 +69,7 @@ const initialState = {
   orchestratorRuns: [],
   workspaceProposals: [],
   testRuns: [],
+  bridgeReports: [],
   projectContext: [],
   agentModels: {},
   runtimeSettings: { ...DEFAULT_RUNTIME_SETTINGS },
@@ -150,6 +152,28 @@ function addActivity(title, detail) {
   state.activity = state.activity.slice(0, 100);
 }
 
+async function recordBridgeReport(input) {
+  const report = {
+    id: randomUUID(),
+    type: cleanText(input.type, 80) || 'agent.report',
+    title: cleanText(input.title, 180) || 'NEXUS agent report',
+    summary: cleanText(input.summary, 3000),
+    agent: cleanText(input.agent, 60) || null,
+    runId: cleanText(input.runId, 100) || null,
+    createdAt: new Date().toISOString(),
+    payload: input.payload && typeof input.payload === 'object' && !Array.isArray(input.payload) ? input.payload : {}
+  };
+  state.bridgeReports = [report, ...(state.bridgeReports || [])].slice(0, 100);
+  try {
+    report.delivery = await publishBridgeReport(report);
+  } catch (error) {
+    report.delivery = { published: false, storage: 'local-only', reason: 'publish_failed', error: cleanText(error.message, 300) };
+  }
+  addActivity('Отчёт передан в NEXUS Bridge', report.title + ' · ' + (report.delivery.published ? 'GitHub' : 'локальная очередь'));
+  await persist();
+  return report;
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -183,6 +207,24 @@ const server = createServer(async (req, res) => {
     }
 
 
+    if (method === 'GET' && url.pathname === '/api/bridge/status') {
+      const config = getBridgeStatus();
+      const reports = state.bridgeReports || [];
+      return send(res, 200, { ...config, pending: reports.filter(item => !item.delivery?.published).length, total: reports.length, lastReportAt: reports[0]?.createdAt || null });
+    }
+
+    if (method === 'GET' && url.pathname === '/api/bridge/reports') {
+      return send(res, 200, { reports: (state.bridgeReports || []).slice(0, 50) });
+    }
+
+    if (method === 'POST' && url.pathname === '/api/bridge/reports') {
+      const body = await readBody(req);
+      const summary = cleanText(body.summary, 3000);
+      if (!summary) return send(res, 400, { error: 'A report summary is required.' });
+      const report = await recordBridgeReport({ type: body.type, title: body.title, summary, agent: body.agent, runId: body.runId, payload: body.payload });
+      return send(res, 201, { report, bridge: getBridgeStatus() });
+    }
+
     if (method === 'GET' && url.pathname === '/api/test-runs') {
       return send(res, 200, { testRuns: state.testRuns || [], running: activeTestRun });
     }
@@ -206,12 +248,14 @@ const server = createServer(async (req, res) => {
         Object.assign(testRun, result);
         addActivity(result.status === 'passed' ? 'Tester завершил проверки успешно' : 'Tester обнаружил ошибки', result.summary);
         await persist();
+        await recordBridgeReport({ type: result.status === 'passed' ? 'tester.completed' : 'tester.failed', title: 'Результат проверки проекта', summary: result.summary, agent: 'Tester', runId: testRun.id, payload: { status: result.status, steps: testRun.steps } });
         return send(res, result.status === 'passed' ? 200 : 422, { testRun });
       } catch (error) {
         testRun.status = 'failed';
         testRun.error = cleanText(error.message, 1000) || 'Test runner failed.';
         testRun.completedAt = new Date().toISOString();
         await persist();
+        await recordBridgeReport({ type: 'tester.failed', title: 'Ошибка запуска тестов', summary: testRun.error, agent: 'Tester', runId: testRun.id, payload: { status: testRun.status, steps: testRun.steps } });
         return send(res, 500, { testRun, error: testRun.error });
       } finally {
         activeTestRun = false;
@@ -267,6 +311,7 @@ const server = createServer(async (req, res) => {
         providers: getProviderStatus(),
         providerCallsEnabled: process.env.NEXUS_ENABLE_PROVIDER_CALLS === 'true',
         githubPublishingConfigured: Boolean(process.env.NEXUS_GITHUB_TOKEN && process.env.NEXUS_GITHUB_REPOSITORY),
+        bridgeConfigured: getBridgeStatus().configured,
         note: 'Credentials stay server-side. Provider calls require explicit NEXUS_ENABLE_PROVIDER_CALLS=true.'
       });
     }
@@ -287,6 +332,7 @@ const server = createServer(async (req, res) => {
         });
         addActivity('Получен ответ внешней модели', role + ' · ' + provider);
         await persist();
+        await recordBridgeReport({ type: 'agent.completed', title: 'Результат агента ' + role, summary: cleanText(result.text, 2500), agent: role, payload: { provider, model: cleanText(body.model, 140), usage: result.usage || null } });
         return send(res, 200, { result, role, mode: 'live-provider' });
       } catch (error) {
         return send(res, error.status || 502, { error: error.message || 'Provider request failed.' });
@@ -527,6 +573,7 @@ const server = createServer(async (req, res) => {
         state.orchestratorRuns = [run, ...(state.orchestratorRuns || [])].slice(0, 50);
         addActivity('Команда агентов завершила реальный прогон', objective.slice(0, 120));
         await persist();
+        await recordBridgeReport({ type: 'orchestrator.completed', title: 'Команда завершила задачу', summary: objective, runId: run.id, payload: { status: run.status, brain: run.brain, steps: run.steps } });
         return send(res, 201, { run, state, mode: 'live-provider' });
       } catch (error) {
         run.status = 'failed';
@@ -535,6 +582,7 @@ const server = createServer(async (req, res) => {
         state.orchestratorRuns = [run, ...(state.orchestratorRuns || [])].slice(0, 50);
         addActivity('Реальный прогон агентов остановлен', error.message.slice(0, 160));
         await persist();
+        await recordBridgeReport({ type: 'orchestrator.failed', title: 'Команда остановлена с ошибкой', summary: error.message, runId: run.id, payload: { status: run.status, steps: run.steps } });
         return send(res, error.status || 502, { error: error.message || 'Agent run failed.', run });
       }
     }
