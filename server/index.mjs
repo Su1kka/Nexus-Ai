@@ -12,7 +12,7 @@ const PORT = Number(process.env.NEXUS_PORT || 8787);
 const MAX_BODY = 64 * 1024;
 const { getProviderStatus, generateWithProvider } = await import('./providers.mjs');
 const { DEFAULT_RUNTIME_SETTINGS, normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
-const { readWorkspaceSnapshot, createUnifiedDiff } = await import('./workspace.mjs');
+const { readWorkspaceSnapshot, createUnifiedDiff, isSafeWorkspacePath } = await import('./workspace.mjs');
 
 const initialState = {
   messages: [
@@ -163,9 +163,7 @@ const server = createServer(async (req, res) => {
       for (const file of files) {
         const path = typeof file?.path === 'string' ? file.path.trim() : '';
         const content = typeof file?.content === 'string' ? file.content : null;
-        const allowed = /^(src|server|test)\/[A-Za-z0-9._/-]+$/.test(path) || path === 'README.md';
-        if (!allowed || path.includes('..') || path.startsWith('/') || path.includes('\\') || /(^|\/)\./.test(path)) {
-          return send(res, 400, { error: 'Proposal contains a disallowed or unsafe file path.', path });
+        if (!isSafeWorkspacePath(path)) {
         }
         if (seenPaths.has(path)) return send(res, 400, { error: 'Duplicate file paths are not allowed.', path });
         if (content === null || content.length > 24000) return send(res, 400, { error: 'Each proposed file must contain text up to 24,000 characters.', path });
