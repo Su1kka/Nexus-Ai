@@ -4,6 +4,10 @@ const PROVIDERS = {
   gemini: { env: 'GEMINI_API_KEY', defaultModel: 'gemini-2.0-flash', endpoint: 'https://generativelanguage.googleapis.com/v1beta/models', kind: 'gemini' },
   groq: { env: 'GROQ_API_KEY', defaultModel: 'openai/gpt-oss-120b', endpoint: 'https://api.groq.com/openai/v1/chat/completions', kind: 'chat' },
   openrouter: { env: 'OPENROUTER_API_KEY', defaultModel: 'openrouter/free', endpoint: 'https://openrouter.ai/api/v1/chat/completions', kind: 'chat' },
+  cerebras: { env: 'CEREBRAS_API_KEY', defaultModel: 'gpt-oss-120b', endpoint: 'https://api.cerebras.ai/v1/chat/completions', kind: 'chat' },
+  mistral: { env: 'MISTRAL_API_KEY', defaultModel: 'mistral-small-latest', endpoint: 'https://api.mistral.ai/v1/chat/completions', kind: 'chat' },
+  together: { env: 'TOGETHER_API_KEY', defaultModel: 'openai/gpt-oss-120b', endpoint: 'https://api.together.ai/v1/chat/completions', kind: 'chat' },
+  sambanova: { env: 'SAMBANOVA_API_KEY', defaultModel: 'GLM-5.3', endpoint: 'https://api.sambanova.ai/v1/chat/completions', kind: 'chat' },
   ollama: { env: null, defaultModel: 'qwen3.5:9b', endpoint: 'http://127.0.0.1:11434/api/chat', kind: 'ollama' }
 };
 
