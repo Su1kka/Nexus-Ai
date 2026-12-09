@@ -11,6 +11,7 @@ const HOST = process.env.NEXUS_HOST || '127.0.0.1';
 const PORT = Number(process.env.NEXUS_PORT || 8787);
 const MAX_BODY = 64 * 1024;
 const { getProviderStatus, generateWithProvider } = await import('./providers.mjs');
+const { DEFAULT_RUNTIME_SETTINGS, normalizeRuntimeSettings } = await import('./runtime-settings.mjs');
 
 const initialState = {
   messages: [
@@ -26,6 +27,7 @@ const initialState = {
   ],
   orchestratorRuns: [],
   projectContext: [],
+  runtimeSettings: { ...DEFAULT_RUNTIME_SETTINGS },
   activity: [
     { id: randomUUID(), title: 'Локальное API-ядро подготовлено', detail: 'NEXUS server · initial setup', createdAt: new Date().toISOString() }
   ]
@@ -116,7 +118,8 @@ const server = createServer(async (req, res) => {
         const result = await generateWithProvider({
           provider, model: cleanText(body.model, 100),
           system: cleanText(body.system, 4000) || ('You are the ' + role + ' agent in NEXUS. Be precise, state uncertainty, and do not claim actions you did not perform.'),
-          messages: [{ role: 'user', content: prompt }]
+          messages: [{ role: 'user', content: prompt }],
+          settings: state.runtimeSettings || DEFAULT_RUNTIME_SETTINGS
         });
         addActivity('Получен ответ внешней модели', role + ' · ' + provider);
         await persist();
@@ -125,6 +128,18 @@ const server = createServer(async (req, res) => {
         return send(res, error.status || 502, { error: error.message || 'Provider request failed.' });
       }
     }
+    if (method === 'GET' && url.pathname === '/api/settings/runtime') {
+      return send(res, 200, { settings: normalizeRuntimeSettings(state.runtimeSettings) });
+    }
+
+    if (method === 'PUT' && url.pathname === '/api/settings/runtime') {
+      const body = await readBody(req);
+      state.runtimeSettings = normalizeRuntimeSettings(body.settings || body);
+      addActivity('Обновлены лимиты моделей', 'Тайм-аут, токены, размер запроса и частота вызовов');
+      await persist();
+      return send(res, 200, { settings: state.runtimeSettings });
+    }
+
     if (method === 'GET' && url.pathname === '/api/state') {
       return send(res, 200, state);
     }
