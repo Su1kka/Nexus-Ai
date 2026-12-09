@@ -48,6 +48,10 @@ function App() {
   const [settingsMessage, setSettingsMessage] = useState('');
   const [applyingProposal, setApplyingProposal] = useState('');
   const [proposalActionMessage, setProposalActionMessage] = useState('');
+  const [testRuns, setTestRuns] = useState([]);
+  const [testerBusy, setTesterBusy] = useState(false);
+  const [testerNotice, setTesterNotice] = useState('');
+  const [repairingTest, setRepairingTest] = useState('');
 
   useEffect(() => {
     fetch('/api/state')
@@ -58,6 +62,7 @@ function App() {
         setApprovals(data.approvals || []);
         setWorkspaceProposals(data.workspaceProposals || []);
         setProjectContext(data.projectContext || []);
+        fetch('/api/test-runs').then(r => r.ok ? r.json() : { testRuns: [] }).then(result => setTestRuns(result.testRuns || [])).catch(() => {});
         setApiOnline(true);
         fetch('/api/orchestrator/runs').then(r => r.ok ? r.json() : { runs: [] }).then(result => setOrchestratorRuns(result.runs || [])).catch(() => {});
       })
@@ -69,6 +74,7 @@ function App() {
     { id: 'team', label: 'Команда', icon: Users },
     { id: 'chat', label: 'Общий чат', icon: MessageSquare },
     { id: 'tasks', label: 'Задачи', icon: TerminalSquare, count: tasks.filter(t => t.status !== 'done').length },
+    { id: 'tester', label: 'Тестирование', icon: ShieldCheck, count: testRuns.filter(run => run.status === 'failed').length },
     { id: 'approvals', label: 'Подтверждения', icon: ShieldCheck, count: approvals.length },
     { id: 'activity', label: 'Активность', icon: Activity }
   ];
@@ -212,6 +218,47 @@ function App() {
       setApplyingProposal('');
     }
   }
+  async function runTester() {
+    if (testerBusy) return;
+    setTesterBusy(true);
+    setTesterNotice('Tester запускает проверки синтаксиса, API-тесты и сборку…');
+    try {
+      const response = await fetch('/api/test-runs/run', { method: 'POST' });
+      const data = await response.json();
+      if (data.testRun) setTestRuns(current => [data.testRun, ...current.filter(run => run.id !== data.testRun.id)]);
+      if (!response.ok) throw new Error(data.error || data.testRun?.summary || 'Некоторые проверки завершились ошибкой.');
+      setTesterNotice(data.testRun.summary || 'Все проверки завершены успешно.');
+      setApiOnline(true);
+    } catch (error) {
+      setTesterNotice(error.message || 'Не удалось выполнить проверки.');
+    } finally {
+      setTesterBusy(false);
+      fetch('/api/test-runs').then(r => r.ok ? r.json() : { testRuns: [] }).then(result => setTestRuns(result.testRuns || [])).catch(() => {});
+    }
+  }
+
+  async function sendTestFailuresToDeveloper(run) {
+    const provider = ({ ChatGPT: 'openai', Claude: 'anthropic', Gemini: 'gemini' })[brain];
+    if (!provider || repairingTest) { setTesterNotice('Выбери ChatGPT, Claude или Gemini в качестве главного мозга.'); return; }
+    setRepairingTest(run.id);
+    setTesterNotice('Передаю отчёт Tester и снимок репозитория агенту Developer…');
+    try {
+      const response = await fetch('/api/test-runs/' + encodeURIComponent(run.id) + '/repair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Developer не смог подготовить исправления.');
+      if (data.proposal) {
+        setWorkspaceProposals(current => [data.proposal, ...current.filter(item => item.id !== data.proposal.id)]);
+        setApprovals(current => [data.approval, ...current]);
+        setTesterNotice('Developer подготовил diff. Предложение отправлено в очередь подтверждений.');
+      } else {
+        setTesterNotice(data.message || data.analysis?.changeSummary || 'Developer вернул анализ без файловых изменений.');
+      }
+      setApiOnline(true);
+    } catch (error) {
+      setTesterNotice(error.message || 'Не удалось передать отчёт Developer.');
+    } finally { setRepairingTest(''); }
+  }
+
   const pageTitle = nav.find(n => n.id === section)?.label || 'Обзор';
 
   return (
@@ -239,6 +286,7 @@ function App() {
           {section === 'team' && <><PageHead title="Команда агентов" desc="Роли, специализации и состояние каждого участника."/><div className="agent-grid team-grid">{agents.map(a=><AgentCard key={a.id} agent={a} expanded/>)}</div><div className="panel info-panel"><h3>Как будет работать команда</h3><p>Координатор разбивает запрос на подзадачи, исполнители предлагают изменения, ревьюер проверяет результат, а ты принимаешь или отклоняешь важные действия.</p></div></>}
           {section === 'chat' && <><PageHead title="Общий чат" desc="Общая комната руководителя и AI-команды."/><div className="panel chat-panel"><div className="chat-top"><div className="online-dot"/> Командная комната <span>• {agents.length} агента</span></div><div className="messages">{messages.map((m,i)=><div key={i} className={'message '+(m.from==='Ты'?'mine':m.from==='system'?'system':'')}><div className="message-author">{m.from}</div><div className="bubble">{m.text}</div></div>)}</div><form className="composer" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Напиши сообщение команде..." /><button className="send" aria-label="Отправить"><Send size={17}/></button></form><div className="chat-foot">Сообщения сохраняются через локальный API. Реальные ответы моделей доступны через оркестратор после настройки провайдера.</div></div></>}
           {section === 'tasks' && <><PageHead title="Задачи проекта" desc="Планирование и отслеживание работы команды." action={<button className="primary" onClick={()=>setShowTaskForm(true)}><Plus size={16}/> Добавить задачу</button>}/><div className="panel settings-card"><div className="panel-head"><div><h3>Оркестратор команды</h3><p>Маршрутизация цели по ролям Architect → Developer → Reviewer → Tester.</p></div><span className="notice-tag">LIVE PROVIDERS</span></div><form className="new-task" onSubmit={e=>{e.preventDefault();startOrchestratorRun()}}><input value={orchestratorObjective} onChange={e=>setOrchestratorObjective(e.target.value)} placeholder="Опиши, что нужно сделать..."/><button className="primary" disabled={orchestratorBusy || !orchestratorObjective.trim()}>{orchestratorBusy?'Агенты работают...':'Запустить агентов'}</button></form><p>Последовательно вызываются Architect, Developer, Reviewer и Tester через выбранного провайдера. Они готовят предложения и проверки; файлы и GitHub автоматически не меняются. Каждый результат попадает в очередь подтверждений.</p>{orchestratorNotice&&<div className="chat-foot">{orchestratorNotice}</div>}{orchestratorRuns.slice(0,3).map(run=><div className="run-card" key={run.id}><div className="setting-row"><span><b>{run.objective}</b><small style={{display:'block',color:'var(--muted)',marginTop:4}}>{run.steps.length} этапа · {run.brain} · {new Date(run.createdAt).toLocaleString()}</small></span><b className="green-text">{run.status.toUpperCase()}</b></div>{run.steps.map(step=><div className="setting-row" key={step.id}><span>{step.agent}: {step.title}</span><small>{step.status}{step.result?.summary?' · '+step.result.summary.slice(0,180):''}</small></div>)}</div>)}{orchestratorRuns.length===0&&<div className="chat-foot">Запусков пока нет.</div>}</div><div className="panel settings-card"><div className="panel-head"><div><h3>Общий контекст проекта</h3><p>Правила и решения, доступные всем ролям в будущих запусках.</p></div><span className="notice-tag">SHARED MEMORY</span></div><form className="new-task" onSubmit={saveProjectContext}><input value={contextDraft} onChange={e=>setContextDraft(e.target.value)} placeholder="Добавить правило или решение проекта..."/><button className="primary" disabled={!contextDraft.trim()}>Сохранить</button></form>{projectContext.slice(0,5).map(item=><div className="setting-row" key={item.id}><span>{item.content}</span><small>{item.source}</small></div>)}{projectContext.length===0&&<div className="chat-foot">Контекст пока пуст.</div>}</div>{showTaskForm&&<form className="new-task panel" onSubmit={addTask}><input autoFocus value={taskDraft} onChange={e=>setTaskDraft(e.target.value)} placeholder="Название новой задачи"/><button className="primary">Создать</button><button type="button" className="icon-btn" onClick={()=>setShowTaskForm(false)}><X size={17}/></button></form>}<div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск задач..."/></div><div className="task-list">{filteredTasks.map(t=><TaskRow key={t.id} task={t} expanded/>)}{filteredTasks.length===0&&<div className="empty">Задач не найдено.</div>}</div></>}
+          {section === 'tester' && <><PageHead title="Проверка проекта" desc="Реальные проверки репозитория: синтаксис, API-тесты и production-сборка." action={<button className="primary" onClick={runTester} disabled={testerBusy}><Zap size={15}/>{testerBusy?'Проверяю…':'Запустить проверки'}</button>}/><div className="panel settings-card"><div className="panel-head"><div><h3>Автоматический Tester</h3><p>Выполняются только фиксированные локальные команды Node.js и Vite. Агентам нельзя передавать произвольные shell-команды.</p></div><span className="notice-tag">LOCAL RUNNER</span></div>{testerNotice&&<div className="chat-foot">{testerNotice}</div>}{testRuns.length===0&&<div className="empty">Проверки ещё не запускались.</div>}{testRuns.map(run=><div className="test-run-card" key={run.id}><div className="setting-row"><span><b>{run.summary||'Проверка выполняется'}</b><small style={{display:'block',color:'var(--muted)',marginTop:4}}>{new Date(run.createdAt).toLocaleString()}</small></span><b className={run.status==='passed'?'green-text':run.status==='failed'?'red-text':'notice-tag'}>{run.status.toUpperCase()}</b></div>{(run.steps||[]).map(step=><div className="test-step" key={step.id}><div className="setting-row"><span>{step.label}</span><b className={step.status==='passed'?'green-text':step.status==='failed'?'red-text':''}>{step.status}</b></div>{step.output&&<details><summary>Лог проверки</summary><pre>{step.output}</pre></details>}</div>)}{run.status==='failed'&&!run.repairProposalId&&<button className="approve" disabled={!!repairingTest} onClick={()=>sendTestFailuresToDeveloper(run)}>{repairingTest===run.id?'Передаю отчёт…':'Передать ошибки Developer'}</button>}{run.repairProposalId&&<small>Исправление уже создано: {run.repairProposalId}</small>}</div>)}</div></>}
           {section === 'approvals' && <><PageHead title="Очередь подтверждений" desc="Ни одно важное изменение не должно проходить без твоего решения."/><div className="approval-list">{approvals.map(a=><div className="panel approval" key={a.id}><div className="approval-icon"><ShieldCheck size={19}/></div><div className="approval-body"><span className="eyebrow">ЗАПРОС ОТ {a.agent.toUpperCase()}</span><h3>{a.title}</h3><p>{a.detail}</p><small>{a.type}</small>{a.proposalId && workspaceProposals.some(p=>p.id===a.proposalId) && <details className="proposal-details"><summary>Посмотреть предложенные файлы</summary>{workspaceProposals.find(p=>p.id===a.proposalId).files.map(file=><div key={file.path} className="proposal-file"><b>{file.path}</b><pre>{file.diff || file.content}</pre></div>)}</details>}</div><div className="approval-actions"><button className="approve" onClick={()=>resolveApproval(a.id,true)}><Check size={15}/> Одобрить</button><button className="reject" onClick={()=>resolveApproval(a.id,false)}>Отклонить</button></div></div>)}{approvals.length===0&&<div className="empty panel"><ShieldCheck size={25}/><b>Очередь пуста</b><span>Новые запросы на подтверждение появятся здесь.</span></div>}</div><div className="panel proposal-publish"><div><span className="eyebrow">GITHUB</span><h3>Одобренные изменения</h3><p>Сначала одобри предложение выше. Затем отправь его в отдельную ветку — main не изменяется.</p></div>{proposalActionMessage&&<p className="form-message">{proposalActionMessage}</p>}{workspaceProposals.filter(p=>['approved_for_manual_application','applied_to_branch'].includes(p.status)).map(p=><div className="proposal-publish-row" key={p.id}><div><b>{p.title}</b><small>{p.files.length} файлов · {p.status==='applied_to_branch'?'Ветка: '+p.appliedBranch:'Ожидает отправки в GitHub'}</small></div>{p.status==='approved_for_manual_application'?<button className="approve" disabled={!!applyingProposal} onClick={()=>applyProposal(p.id)}>{applyingProposal===p.id?'Отправка…':<><GitBranch size={15}/> Создать ветку</>}</button>:<a href={p.github?.branchUrl} target="_blank" rel="noreferrer">Открыть ветку <ArrowUpRight size={14}/></a>}</div>)}</div></>}
           {section === 'activity' && <><PageHead title="Журнал активности" desc="История событий и действий в рабочем пространстве."/><div className="panel timeline"><ActivityItem title="Создан интерфейс командного центра" detail="Ветка nexus-initial-build · только что" color="green"/><ActivityItem title="Подготовлены роли агентов" detail="Architect, Developer, Reviewer, Tester" color="violet"/><ActivityItem title="Создана очередь подтверждений" detail="Ожидает решения руководителя" color="orange"/><ActivityItem title="Проект инициализирован" detail="Nexus-Ai · main" color="blue"/></div></>}
           {section === 'settings' && <><PageHead title="Настройки" desc="Управление лимитами и поведением моделей."/>
