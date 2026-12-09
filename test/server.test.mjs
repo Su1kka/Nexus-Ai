@@ -30,7 +30,7 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, ['server/index.mjs'], {
     cwd: process.cwd(),
-    env: { ...process.env, NEXUS_HOST: '127.0.0.1', NEXUS_PORT: String(port), NEXUS_DATA_DIR: dataDir, NEXUS_ENABLE_PROVIDER_CALLS: 'false' },
+    env: { ...process.env, NEXUS_HOST: '127.0.0.1', NEXUS_PORT: String(port), NEXUS_DATA_DIR: dataDir, NEXUS_ENABLE_PROVIDER_CALLS: 'false', NEXUS_GITHUB_TOKEN: '', NEXUS_GITHUB_REPOSITORY: '' },
     stdio: 'ignore'
   });
 
@@ -422,4 +422,27 @@ test('GitHub publisher refuses to run without server-side credentials', async ()
     id: 'proposal-789', status: 'approved_for_manual_application',
     files: [{ path: 'README.md', oldContent: null, content: '# NEXUS' }]
   }, {}), error => error.status === 503);
+});
+
+
+test('workspace proposal cannot be applied before approval and reports missing GitHub setup after approval', async () => {
+  const created = await fetch(baseUrl + '/api/workspace/proposals', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Branch test', summary: 'Check approval gate', files: [{ path: 'src/branch-test.txt', content: 'branch test' }] })
+  });
+  const createdData = await created.json();
+  assert.equal(created.status, 201);
+  const proposalId = createdData.proposal.id;
+  const beforeApproval = await fetch(baseUrl + '/api/workspace/proposals/' + proposalId + '/apply', { method: 'POST' });
+  assert.equal(beforeApproval.status, 409);
+
+  const approved = await fetch(baseUrl + '/api/approvals/' + createdData.approval.id + '/decision', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ decision: 'approved' })
+  });
+  assert.equal(approved.status, 200);
+  const afterApproval = await fetch(baseUrl + '/api/workspace/proposals/' + proposalId + '/apply', { method: 'POST' });
+  assert.equal(afterApproval.status, 503);
+  const result = await afterApproval.json();
+  assert.match(result.error, /NEXUS_GITHUB_TOKEN/);
 });
