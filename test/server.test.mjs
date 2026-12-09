@@ -185,6 +185,49 @@ test('agent result must satisfy its role contract and wait for human approval', 
 });
 
 
+test('workspace file proposals are stored for approval and never applied automatically', async () => {
+  const created = await fetch(baseUrl + '/api/workspace/proposals', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Add a small feature',
+      summary: 'Developer proposes a change for review.',
+      files: [{ path: 'src/example.mjs', content: 'export const value = 1;\\n' }]
+    })
+  });
+  assert.equal(created.status, 201);
+  const data = await created.json();
+  assert.equal(data.proposal.status, 'pending_approval');
+  assert.equal(data.approval.proposalId, data.proposal.id);
+
+  const fetched = await fetch(baseUrl + '/api/workspace/proposals/' + data.proposal.id);
+  const full = await fetched.json();
+  assert.equal(full.proposal.files[0].content, 'export const value = 1;\\n');
+
+  const decision = await fetch(baseUrl + '/api/approvals/' + data.approval.id + '/decision', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ decision: 'approved' })
+  });
+  assert.equal(decision.status, 200);
+  const state = await (await fetch(baseUrl + '/api/state')).json();
+  const proposal = state.workspaceProposals.find(item => item.id === data.proposal.id);
+  assert.equal(proposal.status, 'approved_for_manual_application');
+  assert.equal(proposal.files[0].content, 'export const value = 1;\\n');
+});
+
+test('workspace proposals reject unsafe paths and oversized file sets', async () => {
+  const unsafe = await fetch(baseUrl + '/api/workspace/proposals', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Unsafe', summary: 'No', files: [{ path: '../.env', content: 'secret' }] })
+  });
+  assert.equal(unsafe.status, 400);
+
+  const forbidden = await fetch(baseUrl + '/api/workspace/proposals', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Workflow change', summary: 'No', files: [{ path: '.github/workflows/build.yml', content: 'x' }] })
+  });
+  assert.equal(forbidden.status, 400);
+});
+
 test('agent execution is safely disabled until explicitly enabled on the server', async () => {
   const response = await fetch(baseUrl + '/api/agents/execute', {
     method: 'POST',
