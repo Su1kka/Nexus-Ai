@@ -4,7 +4,7 @@ const PROVIDERS = {
   gemini: { env: 'GEMINI_API_KEY', defaultModel: 'gemini-2.0-flash', endpoint: 'https://generativelanguage.googleapis.com/v1beta/models', kind: 'gemini' },
   groq: { env: 'GROQ_API_KEY', defaultModel: 'openai/gpt-oss-120b', endpoint: 'https://api.groq.com/openai/v1/chat/completions', kind: 'chat' },
   openrouter: { env: 'OPENROUTER_API_KEY', defaultModel: 'openrouter/free', endpoint: 'https://openrouter.ai/api/v1/chat/completions', kind: 'chat' },
-  ollama: { env: null, defaultModel: 'qwen2.5-coder:7b', endpoint: 'http://127.0.0.1:11434/api/chat', kind: 'ollama' }
+  ollama: { env: null, defaultModel: 'qwen3.5:9b', endpoint: 'http://127.0.0.1:11434/api/chat', kind: 'ollama' }
 };
 
 const recentRequests = new Map();
