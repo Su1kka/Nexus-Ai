@@ -6,7 +6,7 @@ NEXUS is a human-led workspace for coordinating AI agents. The current milestone
 
 ### Frontend
 - Overview dashboard and agent role cards
-- Agent roster: Architect, Developer, Reviewer, Tester
+- Agent roster: Architect, Developer, Product Analyst, Reviewer, Tester
 - Shared demo chat, task list, approval queue, and activity log
 - Model selector (OpenAI / Claude / Gemini / Groq / OpenRouter / Cerebras / Mistral / Together AI / SambaNova / DeepSeek / Qwen / NVIDIA NIM / local Ollama)
 
@@ -17,7 +17,7 @@ NEXUS is a human-led workspace for coordinating AI agents. The current milestone
 - Vite development proxy for `/api`
 - Provider readiness indicators based on server-side environment variables
 
-**Important:** chat messages, tasks, and approval decisions use the local API and persist in a JSON file. Server-side adapters for OpenAI, Anthropic, Gemini, Groq, OpenRouter, Cerebras, Mistral, Together AI, SambaNova, DeepSeek, Alibaba Cloud Qwen, NVIDIA NIM and Ollama are implemented, with editable server-persisted timeout, output-token, prompt-size, and per-provider requests-per-minute limits. Real model requests are disabled by default and require both a provider key and `NEXUS_ENABLE_PROVIDER_CALLS=true`. The browser never receives provider keys. The live orchestrator now calls the four roles sequentially through the selected provider and queues each structured result for human approval. Developer output is a proposed change plan only; the workspace proposal API can store bounded file contents for review, but approval only marks the proposal as accepted for manual application and does not edit files or GitHub. The older preview endpoint remains available for simulated planning. Do not expose the API server to the public internet: it has no authentication and binds to `127.0.0.1` by default.
+**Important:** chat messages, tasks, and approval decisions use the local API and persist in a JSON file. Server-side adapters for OpenAI, Anthropic, Gemini, Groq, OpenRouter, Cerebras, Mistral, Together AI, SambaNova, DeepSeek, Alibaba Cloud Qwen, NVIDIA NIM and Ollama are implemented, with editable server-persisted timeout, output-token, prompt-size, and per-provider requests-per-minute limits. Real model requests are disabled by default and require both a provider key and `NEXUS_ENABLE_PROVIDER_CALLS=true`. The browser never receives provider keys. The live orchestrator now calls five roles sequentially (Architect, Developer, Product Analyst, Reviewer, Tester). Each role can be assigned its own provider and model; assignments are persisted server-side and every structured result enters the approval queue. Developer output is a proposed change plan only; the workspace proposal API can store bounded file contents for review, but approval only marks the proposal as accepted for manual application and does not edit files or GitHub. The older preview endpoint remains available for simulated planning. Do not expose the API server to the public internet: it has no authentication and binds to `127.0.0.1` by default.
 
 ## Run locally
 
@@ -48,7 +48,8 @@ The API listens on `127.0.0.1:8787` by default and stores local state in `data/s
 
 - `GET /api/health` — server status and provider configured/enabled flags (never returns secrets)
 - `POST /api/agents/execute` — run one role prompt through an explicitly enabled server-side provider
-- `POST /api/orchestrator/live-run` — sequentially run Architect, Developer, Reviewer, and Tester using the selected provider; each result enters the approval queue
+- `POST /api/orchestrator/live-run` — sequentially run Architect, Developer, Product Analyst, Reviewer, and Tester using per-role provider/model assignments; each result enters the approval queue
+- `PUT /api/settings/agents` — validate and persist independent provider/model assignments for each agent role
 - `POST /api/workspace/proposals` — store a bounded Developer file proposal in the approval queue (proposal approval does not write to GitHub or the local filesystem)
 - `GET /api/workspace/proposals` and `GET /api/workspace/proposals/:id` — list or inspect proposed file contents
 - `GET /api/settings/runtime` and `PUT /api/settings/runtime` — read and update persistent model limits
