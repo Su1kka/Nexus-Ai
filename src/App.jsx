@@ -23,6 +23,12 @@ const seedTasks = [
 
 function App() {
   const [section, setSection] = useState('overview');
+  const [authReady, setAuthReady] = useState(false);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
   const [mobileMore, setMobileMore] = useState(false);
   const [brain, setBrain] = useState('ChatGPT');
   const [selectedModel, setSelectedModel] = useState('gpt-4.1-mini');
@@ -60,21 +66,33 @@ function App() {
   const [repairingTest, setRepairingTest] = useState('');
 
   useEffect(() => {
-    fetch('/api/state')
-      .then(response => { if (!response.ok) throw new Error('API unavailable'); return response.json(); })
-      .then(data => {
-        setMessages(data.messages || []);
-        setTasks(data.tasks || []);
-        setApprovals(data.approvals || []);
-        setWorkspaceProposals(data.workspaceProposals || []);
-        setProjectContext(data.projectContext || []);
-        fetch('/api/models/catalog').then(r => r.ok ? r.json() : null).then(result => { if (result) { setModelCatalog(result.models || []); setProviderStatuses(result.providers || {}); } }).catch(() => {});
-        fetch('/api/test-runs').then(r => r.ok ? r.json() : { testRuns: [] }).then(result => setTestRuns(result.testRuns || [])).catch(() => {});
-        setApiOnline(true);
-        fetch('/api/orchestrator/runs').then(r => r.ok ? r.json() : { runs: [] }).then(result => setOrchestratorRuns(result.runs || [])).catch(() => {});
-      })
-      .catch(() => setApiOnline(false));
+    fetch('/api/auth/session').then(r => r.json()).then(session => {
+      setAuthRequired(Boolean(session.authRequired));
+      setAuthenticated(Boolean(session.authenticated));
+      setAuthReady(true);
+      if (session.authenticated) loadWorkspace();
+    }).catch(() => { setAuthReady(true); setApiOnline(false); });
   }, []);
+
+  function loadWorkspace() {
+    fetch('/api/state').then(response => { if (!response.ok) throw new Error('API unavailable'); return response.json(); }).then(data => {
+      setMessages(data.messages || []); setTasks(data.tasks || []); setApprovals(data.approvals || []);
+      setWorkspaceProposals(data.workspaceProposals || []); setProjectContext(data.projectContext || []);
+      fetch('/api/models/catalog').then(r => r.ok ? r.json() : null).then(result => { if (result) { setModelCatalog(result.models || []); setProviderStatuses(result.providers || {}); } }).catch(() => {});
+      fetch('/api/test-runs').then(r => r.ok ? r.json() : { testRuns: [] }).then(result => setTestRuns(result.testRuns || [])).catch(() => {});
+      setApiOnline(true);
+      fetch('/api/orchestrator/runs').then(r => r.ok ? r.json() : { runs: [] }).then(result => setOrchestratorRuns(result.runs || [])).catch(() => {});
+    }).catch(() => setApiOnline(false));
+  }
+
+  async function submitLogin(event) {
+    event.preventDefault(); if (loginBusy) return; setLoginBusy(true); setLoginError('');
+    try {
+      const response = await fetch('/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({password:loginPassword}) });
+      const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Не удалось войти.');
+      setAuthenticated(true); setLoginPassword(''); loadWorkspace();
+    } catch (error) { setLoginError(error.message || 'Ошибка входа.'); } finally { setLoginBusy(false); }
+  }
 
   const nav = [
     { id: 'overview', label: 'Обзор', icon: LayoutDashboard },
@@ -277,6 +295,9 @@ function App() {
   }
 
   const pageTitle = nav.find(n => n.id === section)?.label || 'Обзор';
+
+  if (!authReady) return <div className="auth-screen"><div className="auth-card"><div className="auth-mark"><Command size={22}/></div><h1>NEXUS</h1><p>Подключаем защищённое рабочее пространство…</p></div></div>;
+  if (authRequired && !authenticated) return <div className="auth-screen"><form className="auth-card" onSubmit={submitLogin}><div className="auth-mark"><Command size={22}/></div><div className="auth-eyebrow">PRIVATE WORKSPACE</div><h1>С возвращением.</h1><p>Введи пароль доступа к своему NEXUS.</p><label htmlFor="nexus-password">Пароль</label><input id="nexus-password" type="password" autoComplete="current-password" value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} placeholder="Пароль доступа" required/><button className="primary" type="submit" disabled={loginBusy}>{loginBusy?'Входим…':'Войти в NEXUS'}</button>{loginError&&<div className="auth-error">{loginError}</div>}<small>Доступ закрыт для посторонних.</small></form></div>;
 
   return (
     <div className="shell">
