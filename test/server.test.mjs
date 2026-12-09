@@ -1,0 +1,92 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+let child;
+let baseUrl;
+let dataDir;
+
+async function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(error => error ? reject(error) : resolve(port));
+    });
+  });
+}
+
+before(async () => {
+  const port = await freePort();
+  dataDir = await mkdtemp(join(tmpdir(), 'nexus-api-test-'));
+  baseUrl = `http://127.0.0.1:${port}`;
+  child = spawn(process.execPath, ['server/index.mjs'], {
+    cwd: process.cwd(),
+    env: { ...process.env, NEXUS_HOST: '127.0.0.1', NEXUS_PORT: String(port), NEXUS_DATA_DIR: dataDir },
+    stdio: 'ignore'
+  });
+
+  let ready = false;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      const response = await fetch(baseUrl + '/api/health');
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(ready, true, 'API server should start within four seconds');
+});
+
+after(async () => {
+  if (child && child.exitCode === null) child.kill('SIGTERM');
+  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+});
+
+test('health endpoint reports API readiness without exposing secrets', async () => {
+  const response = await fetch(baseUrl + '/api/health');
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.ok, true);
+  assert.equal(typeof data.providers.openai, 'boolean');
+  assert.equal(JSON.stringify(data).includes('sk-'), false);
+});
+
+test('tasks are created and persisted in API state', async () => {
+  const created = await fetch(baseUrl + '/api/tasks', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Test persistence' })
+  });
+  assert.equal(created.status, 201);
+  const data = await created.json();
+  assert.equal(data.task.title, 'Test persistence');
+
+  const stateResponse = await fetch(baseUrl + '/api/state');
+  const state = await stateResponse.json();
+  assert.ok(state.tasks.some(task => task.id === data.task.id));
+});
+
+test('approval decisions are recorded and create a task only when approved', async () => {
+  const created = await fetch(baseUrl + '/api/approvals', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Approved change', detail: 'Test only', agent: 'Tester' })
+  });
+  assert.equal(created.status, 201);
+  const { approval } = await created.json();
+
+  const decision = await fetch(baseUrl + '/api/approvals/' + approval.id + '/decision', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ decision: 'approved' })
+  });
+  assert.equal(decision.status, 200);
+  const result = await decision.json();
+  assert.ok(result.state.tasks.some(task => task.title === 'Approved change'));
+  assert.ok(!result.state.approvals.some(item => item.id === approval.id));
+});
