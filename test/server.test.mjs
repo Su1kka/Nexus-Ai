@@ -90,3 +90,37 @@ test('approval decisions are recorded and create a task only when approved', asy
   assert.ok(result.state.tasks.some(task => task.title === 'Approved change'));
   assert.ok(!result.state.approvals.some(item => item.id === approval.id));
 });
+
+
+test('orchestrator creates an explicit preview plan without calling external models', async () => {
+  const response = await fetch(baseUrl + '/api/orchestrator/plan', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ objective: 'Добавить поиск по задачам', brain: 'Claude' })
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.mode, 'preview-only');
+  assert.equal(data.plan.objective, 'Добавить поиск по задачам');
+  assert.equal(data.plan.steps.length, 4);
+  assert.match(data.plan.explanation, /не ответ языковой модели/);
+});
+
+test('orchestrator run is marked simulated and creates role tasks', async () => {
+  const response = await fetch(baseUrl + '/api/orchestrator/run', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ objective: 'Подготовить систему памяти', brain: 'ChatGPT' })
+  });
+  assert.equal(response.status, 201);
+  const data = await response.json();
+  assert.equal(data.run.mode, 'simulated');
+  assert.equal(data.run.status, 'preview');
+  assert.equal(data.run.steps.length, 4);
+  assert.match(data.run.explanation, /не запускались/);
+  assert.ok(data.state.tasks.some(task => task.title === 'Уточнить требования и архитектуру'));
+
+  const history = await fetch(baseUrl + '/api/orchestrator/runs');
+  const historyData = await history.json();
+  assert.ok(historyData.runs.some(run => run.id === data.run.id));
+});
