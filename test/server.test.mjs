@@ -127,7 +127,8 @@ test('orchestrator creates an explicit preview plan without calling external mod
   const data = await response.json();
   assert.equal(data.mode, 'preview-only');
   assert.equal(data.plan.objective, 'Добавить поиск по задачам');
-  assert.equal(data.plan.steps.length, 4);
+  assert.equal(data.plan.steps.length, 5);
+  assert.ok(data.plan.steps.some(step => step.agent === 'ProductAnalyst'));
   assert.match(data.plan.explanation, /не ответ языковой модели/);
 });
 
@@ -141,7 +142,7 @@ test('orchestrator run is marked simulated and creates role tasks', async () => 
   const data = await response.json();
   assert.equal(data.run.mode, 'simulated');
   assert.equal(data.run.status, 'preview');
-  assert.equal(data.run.steps.length, 4);
+  assert.equal(data.run.steps.length, 5);
   assert.match(data.run.explanation, /не запускались/);
   assert.ok(data.state.tasks.some(task => task.title === 'Уточнить требования и архитектуру'));
 
@@ -150,6 +151,26 @@ test('orchestrator run is marked simulated and creates role tasks', async () => 
   assert.ok(historyData.runs.some(run => run.id === data.run.id));
 });
 
+
+
+test('per-agent model assignments are validated and persisted without exposing API keys', async () => {
+  const response = await fetch(baseUrl + '/api/settings/agents', {
+    method: 'PUT', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ agentModels: {
+      Architect: { provider: 'openai', model: 'gpt-4.1-mini' },
+      ProductAnalyst: { provider: 'gemini', model: 'gemini-2.0-flash' },
+      Developer: { provider: 'deepseek', model: 'deepseek-flash' },
+      Reviewer: { provider: 'groq', model: 'openai/gpt-oss-120b' },
+      Tester: { provider: 'qwen', model: 'qwen-plus' }
+    } })
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.agentModels.Developer.provider, 'deepseek');
+  assert.equal(JSON.stringify(data).includes('API_KEY'), false);
+  const state = await (await fetch(baseUrl + '/api/state')).json();
+  assert.equal(state.agentModels.Reviewer.model, 'openai/gpt-oss-120b');
+});
 
 test('shared project context is saved and returned', async () => {
   const response = await fetch(baseUrl + '/api/orchestrator/context', {
