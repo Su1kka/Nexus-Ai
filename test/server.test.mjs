@@ -6,7 +6,7 @@ import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateAgentResult } from '../server/agent-contracts.mjs';
-import { readWorkspaceSnapshot } from '../server/workspace.mjs';
+import { readWorkspaceSnapshot, createUnifiedDiff, isSafeWorkspacePath } from '../server/workspace.mjs';
 
 let child;
 let baseUrl;
@@ -349,4 +349,16 @@ test('workspace snapshot endpoint exposes read-only repository context without e
   assert.ok(snapshot.files.some(file => file.path === 'server/index.mjs'));
   assert.equal(snapshot.files.some(file => file.path.startsWith('node_modules/')), false);
   assert.equal(snapshot.files.some(file => file.path.startsWith('.env')), false);
+});
+
+
+test('workspace diffs show additions and removals and path policy permits safe config files', () => {
+  const diff = createUnifiedDiff('vite.config.js', 'const oldValue = 1;', 'const newValue = 2;');
+  assert.match(diff, /-const oldValue = 1;/);
+  assert.match(diff, /\+const newValue = 2;/);
+  assert.equal(isSafeWorkspacePath('vite.config.js'), true);
+  assert.equal(isSafeWorkspacePath('.github/workflows/build.yml'), true);
+  assert.equal(isSafeWorkspacePath('../.env'), false);
+  assert.equal(isSafeWorkspacePath('server\\\\..\\\\.env'), false);
+  assert.equal(isSafeWorkspacePath('private/id_rsa'), false);
 });
