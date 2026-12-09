@@ -38,6 +38,8 @@ function App() {
   const [apiOnline, setApiOnline] = useState(false);
   const [orchestratorObjective, setOrchestratorObjective] = useState('Спроектировать следующий этап NEXUS');
   const [orchestratorRuns, setOrchestratorRuns] = useState([]);
+  const [projectContext, setProjectContext] = useState([]);
+  const [contextDraft, setContextDraft] = useState('');
   const [orchestratorBusy, setOrchestratorBusy] = useState(false);
 
   useEffect(() => {
@@ -47,6 +49,7 @@ function App() {
         setMessages(data.messages || []);
         setTasks(data.tasks || []);
         setApprovals(data.approvals || []);
+        setProjectContext(data.projectContext || []);
         setApiOnline(true);
         fetch('/api/orchestrator/runs').then(r => r.ok ? r.json() : { runs: [] }).then(result => setOrchestratorRuns(result.runs || [])).catch(() => {});
       })
@@ -92,6 +95,7 @@ function App() {
       if (!response.ok) throw new Error('Task could not be saved');
       const data = await response.json();
       setTasks(data.state.tasks);
+      setOrchestratorRuns(data.state.orchestratorRuns || []);
       setApiOnline(true);
     } catch {
       setApiOnline(false);
@@ -119,6 +123,24 @@ function App() {
     } finally {
       setOrchestratorBusy(false);
     }
+  }
+
+  async function saveProjectContext(e) {
+    e.preventDefault();
+    const content = contextDraft.trim();
+    if (!content) return;
+    try {
+      const response = await fetch('/api/orchestrator/context', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, source: 'Руководитель' })
+      });
+      if (!response.ok) throw new Error('Context could not be saved');
+      const data = await response.json();
+      setProjectContext(data.context || []);
+      setContextDraft('');
+      setApiOnline(true);
+    } catch { setApiOnline(false); }
   }
 
   async function resolveApproval(id, accepted) {
@@ -161,7 +183,7 @@ function App() {
 
           {section === 'team' && <><PageHead title="Команда агентов" desc="Роли, специализации и состояние каждого участника."/><div className="agent-grid team-grid">{agents.map(a=><AgentCard key={a.id} agent={a} expanded/>)}</div><div className="panel info-panel"><h3>Как будет работать команда</h3><p>Координатор разбивает запрос на подзадачи, исполнители предлагают изменения, ревьюер проверяет результат, а ты принимаешь или отклоняешь важные действия.</p></div></>}
           {section === 'chat' && <><PageHead title="Общий чат" desc="Общая комната руководителя и AI-команды."/><div className="panel chat-panel"><div className="chat-top"><div className="online-dot"/> Командная комната <span>• {agents.length} агента</span></div><div className="messages">{messages.map((m,i)=><div key={i} className={'message '+(m.from==='Ты'?'mine':m.from==='system'?'system':'')}><div className="message-author">{m.from}</div><div className="bubble">{m.text}</div></div>)}</div><form className="composer" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Напиши сообщение команде..." /><button className="send" aria-label="Отправить"><Send size={17}/></button></form><div className="chat-foot">Сообщения сохраняются локальным API. Внешние AI-модели пока не вызываются.</div></div></>}
-          {section === 'tasks' && <><PageHead title="Задачи проекта" desc="Планирование и отслеживание работы команды." action={<button className="primary" onClick={()=>setShowTaskForm(true)}><Plus size={16}/> Добавить задачу</button>}/><div className="panel settings-card"><div className="panel-head"><div><h3>Оркестратор команды</h3><p>Маршрутизация цели по ролям Architect → Developer → Reviewer → Tester.</p></div><span className="notice-tag">SIMULATED</span></div><form className="new-task" onSubmit={e=>{e.preventDefault();startOrchestratorRun()}}><input value={orchestratorObjective} onChange={e=>setOrchestratorObjective(e.target.value)} placeholder="Опиши, что нужно сделать..."/><button className="primary" disabled={orchestratorBusy || !orchestratorObjective.trim()}>{orchestratorBusy?'Запуск...':'Создать прогон'}</button></form><p>Сейчас это честная симуляция: план создаётся сервером по шаблону. Внешние модели не вызываются, GitHub и файлы не изменяются.</p>{orchestratorRuns.slice(0,3).map(run=><div className="setting-row" key={run.id}><span><b>{run.objective}</b><small style={{display:'block',color:'var(--muted)',marginTop:4}}>{run.steps.length} этапа · {run.brain} · {new Date(run.createdAt).toLocaleString()}</small></span><b className="green-text">PREVIEW</b></div>)}{orchestratorRuns.length===0&&<div className="chat-foot">Запусков пока нет.</div>}</div>{showTaskForm&&<form className="new-task panel" onSubmit={addTask}><input autoFocus value={taskDraft} onChange={e=>setTaskDraft(e.target.value)} placeholder="Название новой задачи"/><button className="primary">Создать</button><button type="button" className="icon-btn" onClick={()=>setShowTaskForm(false)}><X size={17}/></button></form>}<div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск задач..."/></div><div className="task-list">{filteredTasks.map(t=><TaskRow key={t.id} task={t} expanded/>)}{filteredTasks.length===0&&<div className="empty">Задач не найдено.</div>}</div></>}
+          {section === 'tasks' && <><PageHead title="Задачи проекта" desc="Планирование и отслеживание работы команды." action={<button className="primary" onClick={()=>setShowTaskForm(true)}><Plus size={16}/> Добавить задачу</button>}/><div className="panel settings-card"><div className="panel-head"><div><h3>Оркестратор команды</h3><p>Маршрутизация цели по ролям Architect → Developer → Reviewer → Tester.</p></div><span className="notice-tag">SIMULATED</span></div><form className="new-task" onSubmit={e=>{e.preventDefault();startOrchestratorRun()}}><input value={orchestratorObjective} onChange={e=>setOrchestratorObjective(e.target.value)} placeholder="Опиши, что нужно сделать..."/><button className="primary" disabled={orchestratorBusy || !orchestratorObjective.trim()}>{orchestratorBusy?'Запуск...':'Создать прогон'}</button></form><p>Сейчас это честная симуляция: план создаётся сервером по шаблону. Внешние модели не вызываются, GitHub и файлы не изменяются.</p>{orchestratorRuns.slice(0,3).map(run=><div className="run-card" key={run.id}><div className="setting-row"><span><b>{run.objective}</b><small style={{display:'block',color:'var(--muted)',marginTop:4}}>{run.steps.length} этапа · {run.brain} · {new Date(run.createdAt).toLocaleString()}</small></span><b className="green-text">{run.status.toUpperCase()}</b></div>{run.steps.map(step=><div className="setting-row" key={step.id}><span>{step.agent}: {step.title}</span><small>{step.status}</small></div>)}</div>)}{orchestratorRuns.length===0&&<div className="chat-foot">Запусков пока нет.</div>}</div><div className="panel settings-card"><div className="panel-head"><div><h3>Общий контекст проекта</h3><p>Правила и решения, доступные всем ролям в будущих запусках.</p></div><span className="notice-tag">SHARED MEMORY</span></div><form className="new-task" onSubmit={saveProjectContext}><input value={contextDraft} onChange={e=>setContextDraft(e.target.value)} placeholder="Добавить правило или решение проекта..."/><button className="primary" disabled={!contextDraft.trim()}>Сохранить</button></form>{projectContext.slice(0,5).map(item=><div className="setting-row" key={item.id}><span>{item.content}</span><small>{item.source}</small></div>)}{projectContext.length===0&&<div className="chat-foot">Контекст пока пуст.</div>}</div>{showTaskForm&&<form className="new-task panel" onSubmit={addTask}><input autoFocus value={taskDraft} onChange={e=>setTaskDraft(e.target.value)} placeholder="Название новой задачи"/><button className="primary">Создать</button><button type="button" className="icon-btn" onClick={()=>setShowTaskForm(false)}><X size={17}/></button></form>}<div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Поиск задач..."/></div><div className="task-list">{filteredTasks.map(t=><TaskRow key={t.id} task={t} expanded/>)}{filteredTasks.length===0&&<div className="empty">Задач не найдено.</div>}</div></>}
           {section === 'approvals' && <><PageHead title="Очередь подтверждений" desc="Ни одно важное изменение не должно проходить без твоего решения."/><div className="approval-list">{approvals.map(a=><div className="panel approval" key={a.id}><div className="approval-icon"><ShieldCheck size={19}/></div><div className="approval-body"><span className="eyebrow">ЗАПРОС ОТ {a.agent.toUpperCase()}</span><h3>{a.title}</h3><p>{a.detail}</p><small>{a.type}</small></div><div className="approval-actions"><button className="approve" onClick={()=>resolveApproval(a.id,true)}><Check size={15}/> Одобрить</button><button className="reject" onClick={()=>resolveApproval(a.id,false)}>Отклонить</button></div></div>)}{approvals.length===0&&<div className="empty panel"><ShieldCheck size={25}/><b>Очередь пуста</b><span>Новые запросы на подтверждение появятся здесь.</span></div>}</div></>}
           {section === 'activity' && <><PageHead title="Журнал активности" desc="История событий и действий в рабочем пространстве."/><div className="panel timeline"><ActivityItem title="Создан интерфейс командного центра" detail="Ветка nexus-initial-build · только что" color="green"/><ActivityItem title="Подготовлены роли агентов" detail="Architect, Developer, Reviewer, Tester" color="violet"/><ActivityItem title="Создана очередь подтверждений" detail="Ожидает решения руководителя" color="orange"/><ActivityItem title="Проект инициализирован" detail="Nexus-Ai · main" color="blue"/></div></>}
           {section === 'settings' && <><PageHead title="Настройки" desc="Параметры проекта и будущие интеграции."/><div className="panel settings-card"><h3>Подключения моделей</h3><p>Для реальной автоматизации понадобятся серверные API-ключи и безопасное хранение на backend.</p>{['OpenAI API','Anthropic API','Google Gemini API','GitHub'].map(x=><div className="setting-row" key={x}><span>{x}</span><badge className="setting-status">Не подключено</badge></div>)}</div><div className="panel settings-card"><h3>Режим подтверждений</h3><p>В будущей версии можно будет требовать ручное одобрение перед коммитами, изменением файлов и запуском команд.</p><div className="setting-row"><span>Ручное подтверждение изменений</span><b className="green-text">Включено (план)</b></div></div></>}
