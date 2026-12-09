@@ -32,7 +32,7 @@ export function validateFileChanges(fileChanges) {
   for (const file of fileChanges) {
     const path = typeof file?.path === 'string' ? file.path.trim() : '';
     if (!(/^(src|server|test)\/[A-Za-z0-9._/-]+$/.test(path) || path === 'README.md') ||
-        path.includes('..') || path.startsWith('/') || path.includes('\\\\') || /(^|\/)\./.test(path)) {
+        path.includes('..') || path.startsWith('/') || path.includes('\\') || /(^|\/)\./.test(path)) {
       return { valid: false, missing: ['fileChanges contains an unsafe path'] };
     }
     if (seen.has(path)) return { valid: false, missing: ['fileChanges contains duplicate paths'] };
