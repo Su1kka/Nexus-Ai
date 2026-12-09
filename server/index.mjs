@@ -153,6 +153,11 @@ function addActivity(title, detail) {
 }
 
 async function recordBridgeReport(input) {
+  let payload = input.payload && typeof input.payload === 'object' && !Array.isArray(input.payload) ? input.payload : {};
+  const payloadText = JSON.stringify(payload);
+  if (Buffer.byteLength(payloadText, 'utf8') > 18000) {
+    payload = { truncated: true, preview: payloadText.slice(0, 17000) };
+  }
   const report = {
     id: randomUUID(),
     type: cleanText(input.type, 80) || 'agent.report',
@@ -161,7 +166,7 @@ async function recordBridgeReport(input) {
     agent: cleanText(input.agent, 60) || null,
     runId: cleanText(input.runId, 100) || null,
     createdAt: new Date().toISOString(),
-    payload: input.payload && typeof input.payload === 'object' && !Array.isArray(input.payload) ? input.payload : {}
+    payload
   };
   state.bridgeReports = [report, ...(state.bridgeReports || [])].slice(0, 100);
   try {
