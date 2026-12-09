@@ -15,9 +15,9 @@ const DEFAULT_TIMEOUT_MS = 120000;
 
 export function createTestPlan() {
   return [
-    ...SYNTAX_FILES.map(path => ({ id: 'syntax-' + path.replace(/[^a-z0-9]+/gi, '-'), label: 'Синтаксис: ' + path, args: ['--check', path] })),
-    { id: 'api-tests', label: 'API и модульные тесты', args: ['--test'] },
-    { id: 'frontend-build', label: 'Сборка интерфейса', args: ['node_modules/vite/bin/vite.js', 'build'] }
+    ...SYNTAX_FILES.map(path => ({ id: 'syntax-' + path.replace(/[^a-z0-9]+/gi, '-'), label: 'Синтаксис: ' + path, args: ['--check', path], timeoutMs: 15000 })),
+    { id: 'api-tests', label: 'API и модульные тесты', args: ['--test'], timeoutMs: 120000 },
+    { id: 'frontend-build', label: 'Сборка интерфейса', args: ['node_modules/vite/bin/vite.js', 'build'], timeoutMs: 120000 }
   ];
 }
 
@@ -68,7 +68,7 @@ export async function runProjectChecks(root, options = {}) {
   const timeoutMs = Math.min(180000, Math.max(10000, Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS));
   for (const step of plan) {
     await options.onStep?.({ ...step, status: 'running', startedAt: new Date().toISOString() });
-    const result = await runNode(root, step.args, timeoutMs);
+    const result = await runNode(root, step.args, step.timeoutMs || timeoutMs);
     const completed = {
       id: step.id,
       label: step.label,
