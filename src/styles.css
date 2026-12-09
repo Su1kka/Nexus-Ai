@@ -33,3 +33,15 @@
 .proposal-publish-row button:disabled{opacity:.55;cursor:wait}
 .proposal-publish .form-message{font-size:10px;color:#b9d9bd;margin:12px 0}
 @media(max-width:520px){.proposal-publish-row{align-items:flex-start;flex-direction:column}.proposal-publish-row button,.proposal-publish-row a{width:100%}}
+
+
+.test-run-card{border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px;background:rgba(255,255,255,.015)}
+.test-run-card .setting-row{gap:12px}
+.test-run-card .setting-row>span{min-width:0}
+.test-run-card .setting-row b{overflow-wrap:anywhere}
+.test-step{padding:8px 0;border-top:1px solid var(--line)}
+.test-step details{margin:6px 0 2px;color:var(--muted);font-size:10px}
+.test-step summary{cursor:pointer}
+.test-step pre{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#0a0d14;border:1px solid var(--line);border-radius:7px;padding:10px;color:#cbd2df;font-size:10px;line-height:1.5}
+.test-run-card>.approve{margin-top:10px}
+.red-text{color:#f08d8d}
