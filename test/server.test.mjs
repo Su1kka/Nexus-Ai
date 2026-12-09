@@ -225,7 +225,7 @@ test('workspace proposals reject unsafe paths and oversized file sets', async ()
 
   const forbidden = await fetch(baseUrl + '/api/workspace/proposals', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title: 'Workflow change', summary: 'No', files: [{ path: '.github/workflows/build.yml', content: 'x' }] })
+    body: JSON.stringify({ title: 'Workflow change', summary: 'No', files: [{ path: '.env.example', content: 'x' }] })
   });
   assert.equal(forbidden.status, 400);
 });
