@@ -60,25 +60,53 @@ function App() {
 
   const filteredTasks = useMemo(() => tasks.filter(t => (t.title + t.desc + t.owner).toLowerCase().includes(query.toLowerCase())), [tasks, query]);
 
-  function sendMessage(e) {
+  async function sendMessage(e) {
     e.preventDefault();
-    if (!draft.trim()) return;
-    setMessages(m => [...m, { from: 'Ты', text: draft.trim() }]);
+    const text = draft.trim();
+    if (!text) return;
     setDraft('');
+    try {
+      const response = await fetch('/api/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      if (!response.ok) throw new Error('Message could not be saved');
+      const data = await response.json();
+      setMessages(data.state.messages);
+      setApiOnline(true);
+    } catch {
+      setApiOnline(false);
+      setMessages(m => [...m, { id: String(Date.now()), from: 'Ты', text }]);
+    }
   }
 
-  function addTask(e) {
+  async function addTask(e) {
     e.preventDefault();
-    if (!taskDraft.trim()) return;
-    setTasks(t => [...t, { id: Date.now(), title: taskDraft.trim(), desc: 'Новая задача проекта.', status: 'todo', priority: 'Средний', owner: 'Не назначен' }]);
+    const title = taskDraft.trim();
+    if (!title) return;
     setTaskDraft('');
     setShowTaskForm(false);
+    try {
+      const response = await fetch('/api/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) });
+      if (!response.ok) throw new Error('Task could not be saved');
+      const data = await response.json();
+      setTasks(data.state.tasks);
+      setApiOnline(true);
+    } catch {
+      setApiOnline(false);
+      setTasks(t => [{ id: String(Date.now()), title, desc: 'Новая задача проекта.', status: 'todo', priority: 'Средний', owner: 'Не назначен' }, ...t]);
+    }
   }
 
-  function resolveApproval(id, accepted) {
-    const item = approvals.find(a => a.id === id);
-    setApprovals(a => a.filter(x => x.id !== id));
-    if (accepted && item) setTasks(t => [...t, { id: Date.now(), title: item.title, desc: item.detail, status: 'done', priority: 'Средний', owner: item.agent }]);
+  async function resolveApproval(id, accepted) {
+    try {
+      const response = await fetch('/api/approvals/' + encodeURIComponent(id) + '/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision: accepted ? 'approved' : 'rejected' }) });
+      if (!response.ok) throw new Error('Approval could not be recorded');
+      const data = await response.json();
+      setApprovals(data.state.approvals);
+      setTasks(data.state.tasks);
+      setApiOnline(true);
+    } catch {
+      setApiOnline(false);
+      setApprovals(a => a.filter(x => x.id !== id));
+    }
   }
 
   const pageTitle = nav.find(n => n.id === section)?.label || 'Обзор';
