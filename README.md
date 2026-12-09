@@ -8,7 +8,7 @@ NEXUS is a human-led workspace for coordinating AI agents. The current milestone
 - Overview dashboard and agent role cards
 - Agent roster: Architect, Developer, Reviewer, Tester
 - Shared demo chat, task list, approval queue, and activity log
-- Model selector (OpenAI / Claude / Gemini / Groq / OpenRouter / local Ollama / manual mode)
+- Model selector (OpenAI / Claude / Gemini / Groq / OpenRouter / Cerebras / Mistral / Together AI / SambaNova / local Ollama / manual mode)
 
 ### Local API foundation
 - Node.js HTTP server with health and state endpoints
@@ -17,7 +17,7 @@ NEXUS is a human-led workspace for coordinating AI agents. The current milestone
 - Vite development proxy for `/api`
 - Provider readiness indicators based on server-side environment variables
 
-**Important:** chat messages, tasks, and approval decisions use the local API and persist in a JSON file. Server-side adapters for OpenAI, Anthropic, and Gemini are implemented, with editable server-persisted timeout, output-token, prompt-size, and per-provider requests-per-minute limits. Real model requests are disabled by default and require both a provider key and `NEXUS_ENABLE_PROVIDER_CALLS=true`. The browser never receives provider keys. The live orchestrator now calls the four roles sequentially through the selected provider and queues each structured result for human approval. Developer output is a proposed change plan only; the workspace proposal API can store bounded file contents for review, but approval only marks the proposal as accepted for manual application and does not edit files or GitHub. The older preview endpoint remains available for simulated planning. Do not expose the API server to the public internet: it has no authentication and binds to `127.0.0.1` by default.
+**Important:** chat messages, tasks, and approval decisions use the local API and persist in a JSON file. Server-side adapters for OpenAI, Anthropic, Gemini, Groq, OpenRouter, Cerebras, Mistral, Together AI, SambaNova and Ollama are implemented, with editable server-persisted timeout, output-token, prompt-size, and per-provider requests-per-minute limits. Real model requests are disabled by default and require both a provider key and `NEXUS_ENABLE_PROVIDER_CALLS=true`. The browser never receives provider keys. The live orchestrator now calls the four roles sequentially through the selected provider and queues each structured result for human approval. Developer output is a proposed change plan only; the workspace proposal API can store bounded file contents for review, but approval only marks the proposal as accepted for manual application and does not edit files or GitHub. The older preview endpoint remains available for simulated planning. Do not expose the API server to the public internet: it has no authentication and binds to `127.0.0.1` by default.
 
 ## Run locally
 
@@ -135,3 +135,8 @@ The model catalog is exposed at `GET /api/models/catalog`. Provider credentials 
 
 
 When NEXUS runs on a remote cloud server, the local Ollama adapter points to that server's loopback interface, not the user's PC. Use the local adapter only when the NEXUS backend and Ollama are running on the same machine; do not expose an unauthenticated local service to the public internet.
+
+
+## Additional cloud providers
+
+NEXUS also includes OpenAI-compatible server-side adapters for Cerebras, Mistral, Together AI and SambaNova. The curated catalog includes Cerebras GPT-OSS/Qwen entries, Mistral Small/Large, Together GPT-OSS 120B and SambaNova GLM-5.3/GPT-OSS 120B. These are **not marked as permanently free**: provider trials, credits, model availability and pricing vary by account and can change. Configure credentials only in the backend environment. Provider calls remain disabled unless `NEXUS_ENABLE_PROVIDER_CALLS=true`; NEXUS does not automatically fall back to a paid provider.
