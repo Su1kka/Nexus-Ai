@@ -15,3 +15,9 @@ services:
         generateValue: true
       - key: NEXUS_ENABLE_PROVIDER_CALLS
         value: "false"
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: DASHSCOPE_API_KEY
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
