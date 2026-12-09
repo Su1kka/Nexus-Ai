@@ -51,6 +51,14 @@ after(async () => {
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 
+test('Tester history endpoint is available and reports no active run initially', async () => {
+  const response = await fetch(baseUrl + '/api/test-runs');
+  const data = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(data.running, false);
+  assert.ok(Array.isArray(data.testRuns));
+});
+
 test('health endpoint reports API readiness without exposing secrets', async () => {
   const response = await fetch(baseUrl + '/api/health');
   const data = await response.json();
