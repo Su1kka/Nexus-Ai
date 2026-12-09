@@ -1,19 +1,23 @@
 # NEXUS AI — Command Center
 
-NEXUS is a human-led workspace for coordinating AI agents. The current milestone is a **frontend prototype** built with React and Vite.
+NEXUS is a human-led workspace for coordinating AI agents. The current milestone is a React/Vite frontend prototype plus a small local Node.js API foundation.
 
 ## Current status
 
-The interface includes:
+### Frontend
 - Overview dashboard and agent role cards
 - Agent roster: Architect, Developer, Reviewer, Tester
-- Shared demo chat
-- Task list with local UI state
-- Approval queue
-- Activity log
+- Shared demo chat, task list, approval queue, and activity log
 - Model selector (ChatGPT / Claude / Gemini / manual mode)
 
-**Important:** model providers are not connected yet. The chat does not call external models, the agent cards are role placeholders, and UI state is not persisted. Selecting a model does not authenticate or connect an account.
+### Local API foundation
+- Node.js HTTP server with health and state endpoints
+- JSON-backed local persistence for messages, tasks, approvals, and activity
+- API routes for creating messages/tasks/approvals and recording approval decisions
+- Vite development proxy for `/api`
+- Provider readiness indicators based on server-side environment variables
+
+**Important:** the frontend is still a demo and is not yet wired to the API. No external model calls are implemented. Provider environment variables are only detected; they are not used to send prompts. Agent cards are role placeholders. Do not expose the API server to the public internet: it currently has no authentication and binds to `127.0.0.1` by default.
 
 ## Run locally
 
@@ -24,37 +28,60 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite (usually http://localhost:5173).
+This starts the Vite UI and the local API server. Open the Vite URL printed in the terminal (usually http://localhost:5173). The API health endpoint is available through the Vite proxy at `/api/health`.
 
-To create a production build:
+To build the frontend:
 
 ```bash
 npm run build
-npm run preview
 ```
 
-## Planned architecture
+To run only the API server:
 
-The next milestones are:
-1. Define the backend and agent orchestration contracts.
-2. Add server-side provider adapters for OpenAI, Anthropic, and Gemini.
-3. Store provider credentials only on the server, never in browser code.
-4. Add persistent project state, task ownership, and shared memory.
+```bash
+npm run start
+```
+
+The API listens on `127.0.0.1:8787` by default and stores local state in `data/state.json`.
+
+## API routes
+
+- `GET /api/health` — server status and provider-configured booleans (never returns secrets)
+- `GET /api/state` — current messages, tasks, approvals, and activity
+- `POST /api/messages` — add a shared-room message
+- `POST /api/tasks` — create a task
+- `PATCH /api/tasks/:id` — update task status or owner
+- `POST /api/approvals` — create an approval request
+- `POST /api/approvals/:id/decision` — record an approved/rejected decision
+
+## Server configuration
+
+Copy `.env.example` to `.env` for local configuration. Provider variables are placeholders only at this stage:
+- `OPENAI_API_KEY`
+- `ANTHROPIC_API_KEY`
+- `GEMINI_API_KEY`
+
+Never commit `.env`, API keys, passwords, or other secrets. Do not put provider credentials in browser code. API usage may incur charges or be subject to free-tier limits; ordinary ChatGPT, Claude, or Gemini web-chat subscriptions are not automatically API credentials.
+
+## Planned milestones
+
+1. Connect the frontend to the local API and persist UI state.
+2. Add authentication and authorization before any remote deployment.
+3. Define agent orchestration contracts and shared project memory.
+4. Implement server-side provider adapters with timeouts, quotas, and clear cost controls.
 5. Add GitHub operations behind explicit approval gates.
-6. Add audit logging, error handling, and automated tests.
-
-Provider API usage may incur charges or be subject to free-tier limits. Ordinary ChatGPT, Claude, or Gemini web-chat subscriptions are not automatically API credentials.
+6. Add automated API tests, audit logging, and deployment hardening.
 
 ## Project principles
 
 - Human remains the project lead.
 - Important file changes and Git operations require approval.
 - Keep experiments on feature branches; do not change `main` without explicit approval.
-- Never commit API keys, passwords, or other secrets.
 - Clearly distinguish simulated UI behavior from real agent execution.
 
 ## Tech stack
 
 - React 18
 - Vite 6
+- Node.js built-in HTTP server
 - lucide-react
