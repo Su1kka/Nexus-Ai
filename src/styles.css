@@ -14,3 +14,9 @@
 .runtime-field input{width:105px;padding:9px;background:#171a24;border:1px solid #363b4b;border-radius:7px;color:#f1f1f6;font:11px 'DM Mono';text-align:right}
 .runtime-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:15px;border-top:1px solid var(--line)}
 @media(max-width:700px){.runtime-field{align-items:flex-start;flex-direction:column}.runtime-field>div{width:100%}.runtime-field input{flex:1;width:100%}.runtime-actions{align-items:flex-start;flex-direction:column}}
+
+.proposal-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;color:#bfc4d2}
+.proposal-details summary{cursor:pointer;font-size:10px;color:#b5a2ff;user-select:none}
+.proposal-file{margin-top:10px}
+.proposal-file>b{font:10px 'DM Mono';color:#d5d0ff}
+.proposal-file pre{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#10131b;border:1px solid #2c3040;border-radius:7px;padding:10px;color:#cbd0dc;font:10px/1.55 'DM Mono';margin:7px 0 0}
