@@ -144,6 +144,10 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       const summary = cleanText(body.summary, 2000);
       if (!summary) return send(res, 400, { error: 'A result summary is required.' });
+      const result = body.result && typeof body.result === 'object' && !Array.isArray(body.result) ? body.result : {};
+      const { validateAgentResult } = await import('./agent-contracts.mjs');
+      const validation = validateAgentResult(step.agent, result);
+      if (!validation.valid) return send(res, 400, { error: 'Agent result does not satisfy its output contract.', missing: validation.missing });
       const approval = {
         id: randomUUID(), title: cleanText(body.title, 180) || `Проверить результат: ${step.title}`,
         detail: summary, agent: step.agent, type: 'Результат этапа оркестрации',
@@ -151,7 +155,7 @@ const server = createServer(async (req, res) => {
       };
       state.approvals.unshift(approval);
       step.status = 'waiting_approval';
-      step.result = summary;
+      step.result = { summary, structured: result };
       step.approvalId = approval.id;
       run.status = 'waiting_approval';
       addActivity('Результат агента отправлен на подтверждение', step.title);
