@@ -17,6 +17,10 @@ export const AGENT_CONTRACTS = Object.freeze({
     purpose: 'Предложить конкретные изменения на основе утверждённого плана.',
     required: ['changeSummary', 'files', 'implementationNotes']
   },
+  ProductAnalyst: {
+    purpose: 'Оценить готовый продукт с позиции пользователя, UX и продуктовых требований.',
+    required: ['productFindings', 'uxRisks', 'recommendations', 'acceptanceCriteria']
+  },
   Reviewer: {
     purpose: 'Независимо проверить предложенное решение.',
     required: ['findings', 'blockingIssues', 'recommendation']
