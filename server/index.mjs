@@ -1,14 +1,14 @@
 import { createServer } from 'node:http';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
-import { dirname, resolve, relative, sep, isAbsolute } from 'node:path';
+import { dirname, resolve, relative, sep, isAbsolute, extname } from 'node:path';
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = resolve(process.env.NEXUS_DATA_DIR || resolve(ROOT, 'data'));
 const DATA_FILE = resolve(DATA_DIR, 'state.json');
-const HOST = process.env.NEXUS_HOST || '127.0.0.1';
-const PORT = Number(process.env.NEXUS_PORT || 8787);
+const HOST = process.env.NEXUS_HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
+const PORT = Number(process.env.PORT || process.env.NEXUS_PORT || 8787);
 const MAX_BODY = 64 * 1024;
 const AUTH_PASSWORD = process.env.NEXUS_ACCESS_PASSWORD || '';
 const AUTH_SECRET = process.env.NEXUS_SESSION_SECRET || '';
@@ -626,6 +626,27 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { approval, decision: body.decision, state });
     }
 
+
+    if (method === 'GET' && !url.pathname.startsWith('/api/')) {
+      const requested = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\\/+/, '');
+      const distRoot = resolve(ROOT, 'dist');
+      const candidate = resolve(distRoot, requested);
+      if (candidate.startsWith(distRoot + sep)) {
+        try {
+          const body = await readFile(candidate);
+          const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.png':'image/png', '.ico':'image/x-icon', '.webmanifest':'application/manifest+json' };
+          res.writeHead(200, { 'content-type': types[extname(candidate)] || 'application/octet-stream', 'cache-control': candidate.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable', 'x-content-type-options':'nosniff' });
+          return res.end(body);
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          if (!extname(requested)) {
+            const body = await readFile(resolve(distRoot, 'index.html'));
+            res.writeHead(200, { 'content-type':'text/html; charset=utf-8', 'cache-control':'no-cache', 'x-content-type-options':'nosniff' });
+            return res.end(body);
+          }
+        }
+      }
+    }
     return send(res, 404, { error: 'Route not found.' });
   } catch (error) {
     console.error('[NEXUS API]', error);
